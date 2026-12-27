@@ -1,0 +1,55 @@
+{
+  "manifest_version": 3,
+  "name": "worldlight 划词高亮",
+  "version": "0.11.0",
+  "description": "单击或划选即翻译，收藏的生词在网页上自动高亮。",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "storage",
+    "offscreen",
+    "activeTab",
+    "declarativeNetRequestWithHostAccess",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "https://translate.googleapis.com/*",
+    "https://speech.platform.bing.com/*",
+    "wss://speech.platform.bing.com/*",
+    "https://edge.microsoft.com/translate/*",
+    "http://127.0.0.1/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": "icon.png"
+  },
+  "icons": {
+    "128": "icon.png"
+  },
+  "options_page": "options.html",
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "lang.js",
+        "render.js",
+        "cambridge.js",
+        "dict.js",
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

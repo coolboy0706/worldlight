@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>worldlight 生词本</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<main class="words-page">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow">WORLDLIGHT / VOCABULARY</p>
+      <h1>生词本</h1>
+      <p class="page-description">把遇到的单词留下来，利用间隔复习慢慢掌握。</p>
+    </div>
+    <div class="page-actions"><a class="button-link" href="options.html">设置</a></div>
+  </header>
+
+  <div class="toolbar">
+    <input id="search" type="search" placeholder="搜索单词或释义…" aria-label="搜索单词或释义">
+    <select id="filter" aria-label="筛选状态"><option value="learning">学习中</option><option value="mastered">已掌握</option><option value="all">全部单词</option></select>
+    <button id="export">导出 CSV</button>
+  </div>
+  <div class="word-actions-bar">
+    <div class="actions">
+      <a class="button-link primary" href="review.html">开始复习 <span aria-hidden="true">→</span></a>
+      <button id="backup">备份</button>
+      <button id="restore">恢复备份</button>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+    </div>
+    <span id="count" class="word-count">正在读取单词…</span>
+  </div>
+  <p id="status" class="hint" role="status"></p>
+  <div class="card word-list" id="list"></div>
+</main>
+<script src="render.js"></script>
+<script type="module" src="words.js"></script>
+</body>
+</html>

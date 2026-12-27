@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>worldlight</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-mark"><img src="icon.png" alt=""></div>
+    <div class="brand-copy">
+      <b>worldlight</b>
+      <span id="state" class="status-text">正在读取状态…</span>
+    </div>
+    <label class="switch" title="启用或暂停 worldlight">
+      <input type="checkbox" id="enabled" aria-label="启用插件">
+      <i></i>
+    </label>
+  </header>
+
+  <section class="stats" aria-label="词汇统计">
+    <div class="stat-card stat-today"><span class="stat-label">今日收藏</span><b id="today">0</b><span class="stat-foot">NEW WORDS</span></div>
+    <div class="stat-card"><span class="stat-label">学习中</span><b id="learning">0</b><span class="stat-foot">LEARNING</span></div>
+    <div class="stat-card"><span class="stat-label">已掌握</span><b id="mastered">0</b><span class="stat-foot">MASTERED</span></div>
+  </section>
+
+  <section class="panel settings-panel">
+    <div class="panel-heading">
+      <div><span class="eyebrow">QUICK SETTINGS</span><h2>快捷设置</h2></div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-copy"><b>当前网站</b><span id="host">正在识别页面…</span></div>
+      <label class="switch"><input type="checkbox" id="site" aria-label="在本网站启用"><i></i></label>
+    </div>
+    <div class="setting-row">
+      <label class="setting-copy" for="engine"><b>翻译引擎</b><span>选择默认翻译来源</span></label>
+      <select id="engine">
+        <option value="dict">自动（词典优先）</option>
+        <option value="google">Google 翻译</option>
+        <option value="ms">微软翻译</option>
+        <option value="ai">中转 API</option>
+      </select>
+    </div>
+    <div class="setting-row color-row">
+      <div class="setting-copy"><b>高亮颜色</b><span>网页中的生词标记</span></div>
+      <div class="colors" id="colors" role="group" aria-label="高亮颜色">
+        <button data-color="amber" aria-label="琥珀色" title="琥珀色" style="--c:#e6a23c"></button>
+        <button data-color="blue" aria-label="蓝色" title="蓝色" style="--c:#5289df"></button>
+        <button data-color="green" aria-label="绿色" title="绿色" style="--c:#35a77b"></button>
+        <button data-color="pink" aria-label="粉色" title="粉色" style="--c:#db78a8"></button>
+      </div>
+    </div>
+  </section>
+
+  <button id="review" class="review-button">
+    <span class="review-icon" aria-hidden="true">↗</span>
+    <span class="review-copy"><b id="reviewTitle">今日复习</b><small id="reviewDescription">按记忆曲线巩固已收藏的单词</small></span>
+    <span class="review-arrow" aria-hidden="true">›</span>
+  </button>
+
+  <div class="section-heading"><h2>最近收藏</h2><span>RECENT</span></div>
+  <section class="panel recent-panel" id="recent"></section>
+  <p id="error" role="status"></p>
+
+  <footer>
+    <button id="book" class="primary">打开生词本 <span aria-hidden="true">→</span></button>
+    <button id="options" class="secondary">设置</button>
+  </footer>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
