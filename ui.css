@@ -121,7 +121,6 @@ button.danger { color: var(--danger); }
 .button-link.primary { border-color: var(--accent); background: var(--accent); color: #fff; }
 .toolbar { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; }
 .toolbar input { flex: 1; width: auto !important; max-width: none !important; min-width: 120px; }
-.toolbar select { width: 142px; max-width: none; }
 .toolbar button { flex: none; }
 .word-actions-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
 .word-actions-bar .actions { justify-content: flex-start; margin: 0; }
@@ -179,23 +178,96 @@ body:has(.word-detail[open]) { overflow: hidden; }
 .section { margin-top: 8px; color: var(--accent); font-size: 10px; font-weight: 700; }
 
 /* 复习页 */
-.review-page { max-width: 720px; }
-.review-head { align-items: flex-end; }
-.review-progress { width: 210px; flex: none; }
-.progress-meta { display: flex; justify-content: space-between; margin-bottom: 7px; color: var(--sub); font-size: 10px; }
-.progress-meta strong { color: var(--fg); font-size: 11px; font-variant-numeric: tabular-nums; }
+:root { --good: #0aac23; --hard: #fbb315; --again: #dc3c3d; }
+.review-page { max-width: 1080px; }
+i.good, .week-stack i.good, .ratio-bar i.good { background: var(--good); }
+i.hard, .week-stack i.hard, .ratio-bar i.hard { background: var(--hard); }
+i.again, .week-stack i.again, .ratio-bar i.again { background: var(--again); }
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 0 0 16px; }
+.stat { padding: 13px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: var(--shadow); }
+.stat dt { color: var(--sub); font-size: 11px; }
+.stat dd { margin: 2px 0 0; font-size: 28px; font-weight: 700; line-height: 1.25; letter-spacing: -.5px; }
+.stat dd small { margin-left: 3px; color: var(--sub); font-size: 11px; font-weight: 500; }
+.stat.accent { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--accent-soft); }
+.review-layout { display: grid; grid-template-columns: minmax(0, 1fr) 290px; align-items: start; gap: 16px; }
+.review-side { display: flex; flex-direction: column; gap: 16px; }
+.panel { padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); box-shadow: var(--shadow); }
+.panel-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+.panel-head h2 { margin: 0; font-size: 13px; }
+.panel-head span { color: var(--sub); font-size: 11px; }
+.panel p { margin: 0; }
+.ratio-bar { display: flex; gap: 2px; height: 10px; overflow: hidden; border-radius: 5px; }
+.ratio-bar i { flex-basis: 0; min-width: 3px; }
+.legend { margin: 12px 0 0; padding: 0; list-style: none; }
+.legend li { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12px; }
+.legend i, .chip i { flex: none; width: 8px; height: 8px; border-radius: 3px; }
+.legend b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.legend small { width: 36px; color: var(--sub); text-align: right; font-variant-numeric: tabular-nums; }
+.week-chart { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.week-day { display: flex; flex-direction: column; align-items: center; gap: 5px; border-radius: 6px; }
+.week-day:hover, .week-day:focus-visible { background: var(--card-soft); }
+.week-day > span { color: var(--sub); font-size: 9px; white-space: nowrap; }
+.week-plot { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; width: 100%; height: 108px; padding-top: 16px; border-bottom: 1px solid var(--line); position: relative; }
+.week-plot b { font-size: 10px; line-height: 16px; margin-top: -16px; }
+.week-stack { display: flex; flex-direction: column-reverse; gap: 2px; width: 16px; overflow: hidden; border-radius: 4px 4px 0 0; }
+.week-stack i { flex-basis: 0; min-height: 2px; }
+.weak { margin: 0; padding: 0; list-style: none; }
+.weak li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 6px 0 6px 9px; border-left: 3px solid var(--tone); margin-top: 6px; }
+.weak strong { min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.weak span { flex: none; color: var(--sub); font-size: 11px; }
+
+.quiz { overflow: visible; padding: 20px 28px 24px; border-top: 4px solid var(--tone, var(--accent)); background: linear-gradient(180deg, color-mix(in srgb, var(--tone, var(--accent)) 10%, var(--card)), var(--card) 190px); }
+.quiz-progress { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.quiz-progress .progress-track { flex: 1; }
+.quiz-progress strong { font-size: 11px; font-variant-numeric: tabular-nums; }
 .progress-track { height: 6px; overflow: hidden; border-radius: 10px; background: var(--line); }
-.progress-track span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width .25s ease; }
-.quiz { padding: 28px; }
-.quiz .question-label { margin-bottom: 8px; color: var(--sub); font-size: 10px; font-weight: 650; letter-spacing: .5px; }
-.quiz .sentence { font-size: 19px; line-height: 1.9; }
-.quiz h2 { margin: 14px 0 4px; color: var(--fg); font-size: 27px; letter-spacing: -.5px; }
+.progress-track span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--tone, var(--accent)); transition: width .25s ease; }
+.history { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--sub); font-size: 11px; }
+.stages { display: flex; align-items: center; gap: 4px; color: var(--sub); font-size: 10px; }
+.stages span { margin-right: 3px; }
+.stages i { width: 16px; height: 6px; border-radius: 3px; background: var(--line); }
+.stages i.done { background: var(--tone, var(--accent)); }
+.quiz .question-label { color: var(--sub); font-size: 11px; font-weight: 650; }
+.quiz .sentence { margin: 8px 0 0; font-size: 19px; line-height: 1.9; overflow-wrap: anywhere; }
+.quiz .sentence.word { font-size: 32px; font-weight: 750; }
+.quiz mark { padding: 0 3px; border-radius: 5px; background: color-mix(in srgb, var(--tone, var(--accent)) 28%, transparent); color: inherit; }
+.quiz mark.blank { color: var(--sub); }
 .quiz .actions { justify-content: flex-start; margin-top: 16px; }
-.quiz .grade { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
-.quiz .grade button { min-height: 42px; font-size: 12px; }
-.quiz .grade button.primary { background: var(--accent); color: #fff; }
-.back-link { display: inline-flex; align-items: center; gap: 5px; margin-top: 17px; color: var(--sub); font-size: 11px; }
-.back-link:hover { color: var(--accent); }
+.quiz button.reveal { min-height: 44px; min-width: 160px; justify-content: center; font-size: 13px; }
+.answer-head { display: flex; align-items: center; gap: 12px; }
+.answer-head h2 { margin: 0; font-size: 34px; letter-spacing: -.8px; overflow-wrap: anywhere; }
+.answer-head .word-sound { position: static; flex: none; }
+.answer-translation { margin: 2px 0 14px; font-size: 15px; overflow-wrap: anywhere; }
+.quiz .explain { margin-top: 14px; }
+.quiz .grade { position: sticky; bottom: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 20px -28px -24px; padding: 14px 28px 20px; border-top: 1px solid var(--line); border-radius: 0 0 16px 16px; background: var(--card); }
+.quiz .grade button { --kind: var(--good); position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 58px; border-color: color-mix(in srgb, var(--kind) 45%, var(--line)); background: color-mix(in srgb, var(--kind) 11%, var(--card)); }
+.quiz .grade button.hard { --kind: var(--hard); }
+.quiz .grade button.again { --kind: var(--again); }
+.quiz .grade button:hover { border-color: var(--kind); background: color-mix(in srgb, var(--kind) 22%, var(--card)); }
+.quiz .grade b { font-size: 14px; }
+.quiz .grade small { color: var(--sub); font-size: 10px; font-weight: 500; }
+.quiz .grade kbd { position: absolute; top: 5px; right: 8px; color: var(--sub); font: 9px system-ui; }
+.summary { padding: 20px 0 8px; text-align: center; }
+.summary h2 { margin: 0 0 8px; font-size: 22px; }
+.summary .ratio-bar { max-width: 320px; margin: 0 auto 14px; }
+.summary .actions { justify-content: center; }
+
+/* 生词本工具栏 */
+.menu { position: relative; flex: none; }
+.menu-list { position: absolute; z-index: 10; top: calc(100% + 6px); right: 0; width: 250px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 16px 40px rgba(15, 23, 42, .2); }
+.menu-list button { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 10px; border: 0; background: transparent; text-align: left; }
+.menu-list button:hover { background: var(--accent-soft); }
+.menu-list b { font-size: 12px; }
+.menu-list small { color: var(--sub); font-size: 10px; font-weight: 500; }
+.toolbar .button-link { flex: none; min-height: 36px; }
+.segments { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: var(--card); }
+.segments button { min-height: 28px; padding: 3px 12px; border: 0; background: transparent; color: var(--sub); }
+.segments button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.segments em { margin-left: 3px; font-style: normal; font-variant-numeric: tabular-nums; }
+#status:empty { display: none; }
+#status { margin: 0 0 12px; font-size: 12px; }
 
 @media (max-width: 620px) {
   main { padding: 28px 16px 64px; }
@@ -216,10 +288,13 @@ body:has(.word-detail[open]) { overflow: hidden; }
   .actions { width: 100%; justify-content: flex-end; }
   .toolbar { flex-wrap: wrap; }
   .toolbar input { flex-basis: 100%; }
-  .toolbar select { flex: 1; }
   .word-count { display: none; }
-  .review-head { display: block; }
-  .review-progress { width: 100%; margin-top: 16px; }
-  .quiz { padding: 20px 17px; }
+  .quiz { padding: 16px 16px 20px; }
   .quiz .sentence { font-size: 17px; }
+  .quiz .grade { margin: 18px -16px -20px; padding: 12px 16px 16px; gap: 7px; }
+  .quiz .grade kbd { display: none; }
+}
+@media (max-width: 880px) {
+  .review-layout { grid-template-columns: minmax(0, 1fr); }
+  .stats { grid-template-columns: repeat(3, 1fr); }
 }

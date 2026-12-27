@@ -8,20 +8,34 @@
 </head>
 <body>
 <main class="review-page">
-  <header class="page-head review-head">
+  <header class="page-head">
     <div>
       <p class="eyebrow">WORLDLIGHT / DAILY REVIEW</p>
       <h1>今日复习</h1>
       <p class="page-description">先回想单词在原句中的含义，再检查答案。</p>
     </div>
-    <div class="review-progress">
-      <div class="progress-meta"><span>复习进度</span><strong id="progress">0 / 0</strong></div>
-      <div class="progress-track"><span id="progressFill"></span></div>
-    </div>
+    <div class="page-actions"><a class="button-link" href="words.html">生词本</a></div>
   </header>
-  <div class="card quiz" id="quiz"></div>
-  <p id="error" class="hint" role="status"></p>
-  <a class="back-link" href="words.html"><span aria-hidden="true">←</span> 返回生词本</a>
+
+  <dl class="stats" id="stats"></dl>
+
+  <div class="review-layout">
+    <div class="review-main">
+      <div class="card quiz">
+        <div class="quiz-progress">
+          <div class="progress-track"><span id="progressFill"></span></div>
+          <strong id="progress">0 / 0</strong>
+        </div>
+        <div id="quiz"></div>
+      </div>
+      <p id="error" class="detail-error" role="status"></p>
+    </div>
+    <aside class="review-side">
+      <section class="panel" id="ratio"></section>
+      <section class="panel" id="week"></section>
+      <section class="panel" id="weak"></section>
+    </aside>
+  </div>
 </main>
 <script src="render.js"></script>
 <script type="module" src="review.js"></script>

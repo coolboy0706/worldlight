@@ -1,6 +1,6 @@
 import { testObsidian, writeChat, writeChatIndex, writeIndex, writeNote } from './obsidian.js';
 import { htmlToText, lookup } from './mdx.js';
-import { grade } from './srs.js';
+import { addResult, grade, logReview, mergeLog } from './srs.js';
 import { setHeaders } from './edge.js';
 import { toDataUrl } from './audio.js';
 
@@ -362,9 +362,9 @@ async function speak(text, voice) {
 let queue = Promise.resolve();
 function mutateWords(fn) {
   const run = queue.then(async () => {
-    const { words = {} } = await chrome.storage.local.get('words');
-    fn(words);
-    await chrome.storage.local.set({ words });
+    const { words = {}, reviewLog = {} } = await chrome.storage.local.get(['words', 'reviewLog']);
+    const log = fn(words, reviewLog); // 返回新的复习记录时一起保存
+    await chrome.storage.local.set({ words, ...(log && { reviewLog: log }) });
   });
   queue = run.catch(() => {});
   return run;
@@ -453,6 +453,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
 
 const handlers = {
   translate: (m) => translate(m.text, m.engine),
+  explain: (m) => explain(m.text, m.context),
   stashChat: (m) => stashChat(m.chat),
   saveChat: async (m) => {
     await stashChat(m.chat);
@@ -460,7 +461,8 @@ const handlers = {
   },
   speak: (m) => speak(m.text, m.voice),
   save: (m) => thenSync(mutateWords((w) => {
-    w[m.key] = { ...m.entry, status: 'learning', addedAt: w[m.key]?.addedAt || Date.now() };
+    const old = w[m.key];
+    w[m.key] = { ...m.entry, status: 'learning', addedAt: old?.addedAt || Date.now(), ...(old?.stats && { stats: old.stats }) };
   }), m.key),
   setStatus: (m) => thenSync(mutateWords((w) => {
     if (!w[m.key]) return;
@@ -468,7 +470,12 @@ const handlers = {
     if (m.status === 'learning') delete w[m.key].srs;
   }), m.key),
   setAi: (m) => thenSync(mutateWords((w) => { if (w[m.key]) w[m.key].ai = m.ai; }), m.key),
-  grade: (m) => thenSync(mutateWords((w) => { if (w[m.key]) Object.assign(w[m.key], grade(w[m.key], m.result)); }), m.key),
+  grade: (m) => thenSync(mutateWords((w, log) => {
+    if (!w[m.key]) return undefined;
+    if (!m.practice) Object.assign(w[m.key], grade(w[m.key], m.result)); // 提前练习只记次数，不改复习计划
+    w[m.key].stats = addResult(w[m.key].stats, m.result);
+    return logReview(log, m.result);
+  }), m.key),
   testObsidian: async (m) => testObsidian({ ...DEFAULTS, ...m.config }),
   syncObsidian: async () => {
     if ((await getSettings()).obsidian !== 'on') throw new Error('请先在设置里开启 Obsidian 同步并保存');
@@ -477,9 +484,10 @@ const handlers = {
     await syncChats(true);
     return total;
   },
-  importWords: (m) => thenSync(mutateWords((w) => {
+  importWords: (m) => thenSync(mutateWords((w, log) => {
     // 只补充本机没有的词，不覆盖现有进度
     for (const [k, v] of Object.entries(m.words)) if (!Object.hasOwn(w, k)) w[k] = v;
+    return m.reviewLog && mergeLog(log, m.reviewLog);
   })),
   remove: (m) => thenSync(mutateWords((w) => { delete w[m.key]; }), m.key),
   testApi: async (m) => chat({ ...DEFAULTS, ...m.config }, '只回复：连接成功', '测试'),

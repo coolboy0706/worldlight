@@ -1,7 +1,8 @@
-import { parseBackup } from './srs.js';
+import { dayKey, dueAt, isDue, parseBackup, parseBackupLog, parseCsv, tally, toCsv, total } from './srs.js';
 
 const $ = (id) => document.getElementById(id);
 let words = {};
+let filter = 'learning';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -93,22 +94,8 @@ function aiSection(key, w) {
   return { box, stop };
 }
 
-// 每个词固定一种颜色，方便靠颜色联想
-const TONES = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
-const toneOf = (key) => TONES[([...key].reduce((n, c) => Math.imul(n ^ c.codePointAt(0), 16777619) >>> 0, 2166136261) >>> 8) % TONES.length];
 // 没存音标的词，从 AI 解释里取
 const phoneticOf = (w) => (w.phonetic ? `/${w.phonetic.replace(/^\/|\/$/g, '')}/` : w.ai?.answer?.match(/【词性】\s*(\/[^/\n]+\/)/)?.[1] || '');
-
-function speakerIcon() {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11');
-  svg.append(path);
-  return svg;
-}
 
 // 原句里把目标词标出来
 function sentence(w, cls = 'detail-context') {
@@ -122,7 +109,7 @@ function sentence(w, cls = 'detail-context') {
 function card(key, w) {
   const item = el('article', 'word-card');
   item.dataset.key = key;
-  item.style.setProperty('--tone', toneOf(key));
+  item.style.setProperty('--tone', WL_tone(key));
   const open = el('button', 'word-open');
   open.type = 'button';
   open.setAttribute('aria-label', `查看 ${w.text || key} 的详情`);
@@ -130,13 +117,15 @@ function card(key, w) {
   const sound = button('', () => speak(w.text || key));
   sound.className = 'word-sound';
   sound.setAttribute('aria-label', `朗读 ${w.text || key}`);
-  sound.append(speakerIcon());
+  sound.append(WL_speakerIcon());
 
   const foot = el('div', 'word-foot');
   foot.append(statusTag(w));
   const meta = el('span', 'word-meta');
   if (w.ai && typeof w.ai.answer === 'string') meta.append(el('span', 'word-ai', 'AI'));
-  if (w.addedAt) meta.append(new Date(w.addedAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }));
+  const reviews = total(tally(w.stats));
+  if (reviews) meta.append(el('span', '', `复习 ${reviews} 次`));
+  if (w.addedAt) meta.append(el('span', '', new Date(w.addedAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })));
   foot.append(meta);
 
   item.append(open, sound, el('strong', 'word-title', w.text || key));
@@ -173,7 +162,13 @@ function fillDetail() {
   if (w.context) body.append(el('div', 'detail-label', '原句'), sentence(w));
   body.append(view.ai.box);
   if (view.dict) body.append(view.dict);
-  if (w.addedAt) body.append(el('p', 'hint', `收藏于 ${new Date(w.addedAt).toLocaleDateString('zh-CN')}`));
+  const t = tally(w.stats);
+  const facts = [
+    w.addedAt && `收藏于 ${new Date(w.addedAt).toLocaleDateString('zh-CN')}`,
+    total(t) && `复习 ${total(t)} 次（认识 ${t.good} · 模糊 ${t.hard} · 忘了 ${t.again}）`,
+    w.status === 'learning' && w.addedAt && (isDue(w) ? '今天该复习' : `下次复习 ${new Date(dueAt(w)).toLocaleDateString('zh-CN')}`),
+  ];
+  body.append(el('p', 'hint', facts.filter(Boolean).join(' · ')));
 
   const learning = w.status === 'learning';
   const ops = el('div', 'detail-ops');
@@ -190,7 +185,7 @@ function fillDetail() {
   }
   ops.append(remove);
   body.append(ops);
-  dialog.style.setProperty('--tone', toneOf(key));
+  dialog.style.setProperty('--tone', WL_tone(key));
   dialog.setAttribute('aria-label', w.text || key);
   dialog.replaceChildren(body);
 }
@@ -222,8 +217,12 @@ dialog.onclose = () => {
 
 function render() {
   const q = $('search').value.trim().toLowerCase();
-  const filter = $('filter').value;
   const all = Object.entries(words).filter(([, w]) => w && typeof w === 'object');
+  for (const b of $('filter').children) {
+    b.querySelector('em').textContent = all.filter(([, w]) => b.dataset.value === 'all' || w.status === b.dataset.value).length;
+  }
+  const due = all.filter(([, w]) => isDue(w)).length;
+  $('start').textContent = due ? `开始复习 · ${due}` : '开始复习';
   const items = all
     .filter(([k, w]) => {
       const translation = typeof w.translation === 'string' ? w.translation : '';
@@ -240,40 +239,62 @@ function render() {
   }
 }
 
-$('export').onclick = () => {
-  // 以 = + - @ 开头的内容前加引号，避免被表格软件当成公式
-  const cell = (v = '') => `"${String(v).replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`;
-  const rows = [['单词', '释义', '原句', '来源', '状态'], ...Object.values(words).map((w) => [w.text, w.translation, w.context, w.url, w.status])];
-  const blob = new Blob(['\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' });
+const download = (content, type, name) => {
   const a = el('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'wordlight.csv';
-  a.click();
-};
-const download = (blob, name) => {
-  const a = el('a');
-  a.href = URL.createObjectURL(blob);
+  a.href = URL.createObjectURL(new Blob([content], { type }));
   a.download = name;
   a.click();
 };
-// 备份只含生词本，不含 API Key
-$('backup').onclick = () => download(new Blob([JSON.stringify({ app: 'wordlight', words })], { type: 'application/json' }),
-  `wordlight-备份-${new Date().toLocaleDateString('sv')}.json`);
-$('restore').onclick = () => $('file').click();
+const fileName = (ext) => `worldlight-备份-${dayKey(Date.now())}.${ext}`;
+
+const menu = (open) => {
+  $('backupMenu').hidden = !open;
+  $('backup').setAttribute('aria-expanded', String(open));
+};
+$('backup').onclick = () => menu($('backupMenu').hidden);
+document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) menu(false); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || $('backupMenu').hidden) return;
+  menu(false);
+  $('backup').focus();
+});
+// 备份只含生词本和复习记录，不含 API Key
+$('exportJson').onclick = async () => {
+  menu(false);
+  const { reviewLog = {} } = await chrome.storage.local.get('reviewLog');
+  download(JSON.stringify({ app: 'wordlight', words, reviewLog }), 'application/json', fileName('json'));
+};
+$('exportCsv').onclick = () => {
+  menu(false);
+  download(toCsv(words), 'text/csv', fileName('csv'));
+};
+$('import').onclick = () => $('file').click();
 $('file').onchange = async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
   try {
-    const incoming = parseBackup(await file.text());
+    const bytes = await file.arrayBuffer();
+    let text;
+    // 有些表格软件把 CSV 存成 GBK
+    try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { text = new TextDecoder('gb18030').decode(bytes); }
+    const csv = /\.csv$/i.test(file.name);
+    const incoming = csv ? parseCsv(text, WL_LANGS.en.normalize) : parseBackup(text);
     const added = Object.keys(incoming).filter((k) => !Object.hasOwn(words, k)).length;
-    const res = await chrome.runtime.sendMessage({ type: 'importWords', words: incoming });
+    const skipped = Object.keys(incoming).length - added;
+    const res = await chrome.runtime.sendMessage({ type: 'importWords', words: incoming, ...(!csv && { reviewLog: parseBackupLog(text) }) });
     if (!res.ok) throw new Error(res.error);
-    $('status').textContent = `已恢复 ${added} 个词，已有的词保持不变`;
+    $('status').textContent = `已导入 ${added} 个词${skipped ? `，${skipped} 个已经有了，保持原样` : ''}`;
   } catch (err) { $('status').textContent = err.message; }
 };
 
+for (const b of $('filter').children) {
+  b.onclick = () => {
+    filter = b.dataset.value;
+    for (const other of $('filter').children) other.setAttribute('aria-pressed', String(other === b));
+    render();
+  };
+}
 $('search').oninput = render;
-$('filter').onchange = render;
 chrome.storage.onChanged.addListener((c) => { if (c.words) { words = c.words.newValue || {}; render(); } });
 chrome.storage.local.get('words').then((d) => { words = d.words || {}; render(); });

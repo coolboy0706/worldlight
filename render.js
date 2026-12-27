@@ -49,3 +49,19 @@ globalThis.WL_markdown = (text) => {
   }
   return box;
 };
+
+// 每个词固定一种颜色（生词本和复习页一致），方便靠颜色联想
+globalThis.WL_tone = (key) => {
+  const tones = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
+  return tones[([...key].reduce((n, c) => Math.imul(n ^ c.codePointAt(0), 16777619) >>> 0, 2166136261) >>> 8) % tones.length];
+};
+globalThis.WL_speakerIcon = () => {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11');
+  svg.append(path);
+  return svg;
+};

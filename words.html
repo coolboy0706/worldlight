@@ -19,15 +19,22 @@
 
   <div class="toolbar">
     <input id="search" type="search" placeholder="搜索单词或释义…" aria-label="搜索单词或释义">
-    <select id="filter" aria-label="筛选状态"><option value="learning">学习中</option><option value="mastered">已掌握</option><option value="all">全部单词</option></select>
-    <button id="export">导出 CSV</button>
+    <div class="menu">
+      <button id="backup" aria-haspopup="true" aria-expanded="false">备份 <span aria-hidden="true">▾</span></button>
+      <div class="menu-list" id="backupMenu" hidden>
+        <button id="exportJson"><b>导出 JSON</b><small>完整备份，含 AI 解释和复习记录</small></button>
+        <button id="exportCsv"><b>导出 CSV</b><small>用 Excel 等表格软件查看，不含 AI 解释</small></button>
+      </div>
+    </div>
+    <button id="import">导入</button>
+    <input id="file" type="file" accept=".json,.csv,application/json,text/csv" hidden>
+    <a class="button-link primary" id="start" href="review.html">开始复习</a>
   </div>
   <div class="word-actions-bar">
-    <div class="actions">
-      <a class="button-link primary" href="review.html">开始复习 <span aria-hidden="true">→</span></a>
-      <button id="backup">备份</button>
-      <button id="restore">恢复备份</button>
-      <input id="file" type="file" accept=".json,application/json" hidden>
+    <div class="segments" id="filter" role="group" aria-label="筛选状态">
+      <button data-value="learning" aria-pressed="true">学习中 <em></em></button>
+      <button data-value="mastered" aria-pressed="false">已掌握 <em></em></button>
+      <button data-value="all" aria-pressed="false">全部 <em></em></button>
     </div>
     <span id="count" class="word-count">正在读取单词…</span>
   </div>
@@ -35,6 +42,7 @@
   <div class="word-grid" id="list"></div>
   <dialog class="word-detail" id="detail"></dialog>
 </main>
+<script src="lang.js"></script>
 <script src="render.js"></script>
 <script src="cambridge.js"></script>
 <script src="dict.js"></script>
