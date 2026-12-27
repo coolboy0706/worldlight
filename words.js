@@ -11,46 +11,119 @@ const el = (tag, cls, text) => {
 };
 const button = (text, onClick) => { const b = el('button', '', text); b.onclick = onClick; return b; };
 
+const speak = (text) => chrome.runtime.sendMessage({ type: 'speak', text });
+const statusTag = (w) => el('span', `word-status ${w.status === 'mastered' ? 'mastered' : 'learning'}`, w.status === 'mastered' ? '已掌握' : '学习中');
+const dialog = $('detail');
+let openKey = null;
+
+// 原句里把目标词标出来
+function sentence(w) {
+  const box = el('p', 'detail-context');
+  const escaped = String(w.text || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const parts = escaped ? w.context.split(new RegExp(`(?<![\\p{L}\\p{N}])(${escaped})(?![\\p{L}\\p{N}])`, 'iu')) : [w.context];
+  parts.forEach((part, i) => box.append(i % 2 ? el('mark', '', part) : part));
+  return box;
+}
+
+function card(key, w) {
+  const item = el('article', 'word-card');
+  item.dataset.key = key;
+  const open = el('button', 'word-open');
+  open.type = 'button';
+  open.setAttribute('aria-label', `查看 ${w.text || key} 的详情`);
+  open.onclick = () => show(key, item);
+  const sound = button('🔊', () => speak(w.text || key));
+  sound.className = 'word-sound';
+  sound.setAttribute('aria-label', `朗读 ${w.text || key}`);
+  const foot = el('div', 'word-foot');
+  foot.append(statusTag(w));
+  if (w.ai && typeof w.ai.answer === 'string') foot.append(el('span', 'word-ai', 'AI 解释'));
+  item.append(open, sound, el('strong', 'word-title', w.text || key), el('p', 'word-translation', w.translation || '暂无释义'),
+    el('p', 'context', w.context || ''), foot);
+  return item;
+}
+
+function fillDetail() {
+  const key = openKey;
+  const w = words[key];
+  const close = button('×', () => dialog.close());
+  close.className = 'detail-close';
+  close.setAttribute('aria-label', '关闭');
+  const head = el('div', 'detail-head');
+  head.append(el('h2', '', w.text || key), statusTag(w));
+  const body = el('div', 'detail-body');
+  body.append(close, head);
+  if (w.phonetic) body.append(el('div', 'detail-phonetic', w.phonetic));
+  body.append(el('div', 'detail-translation', w.translation || '暂无释义'));
+
+  const listen = el('div', 'detail-listen');
+  listen.append(button('🔊 读单词', () => speak(w.text || key)));
+  if (w.context) listen.append(button('读整句', () => speak(w.context)));
+  body.append(listen);
+
+  if (w.context) body.append(el('div', 'detail-label', '原句'), sentence(w));
+  if (w.ai && typeof w.ai.answer === 'string') body.append(el('div', 'detail-label', 'AI 解释'), WL_explanation(w.ai.answer));
+  if (w.addedAt) body.append(el('p', 'hint', `收藏于 ${new Date(w.addedAt).toLocaleDateString('zh-CN')}`));
+
+  const learning = w.status === 'learning';
+  const ops = el('div', 'detail-ops');
+  const toggle = button(learning ? '标为已掌握' : '重新学习', () => chrome.runtime.sendMessage({ type: 'setStatus', key, status: learning ? 'mastered' : 'learning' }));
+  toggle.className = 'primary';
+  const remove = button('删除', () => chrome.runtime.sendMessage({ type: 'remove', key }));
+  remove.className = 'danger';
+  ops.append(toggle);
+  if (/^https?:/.test(w.url)) {
+    const a = el('a', 'button-link', '来源网页');
+    a.href = w.url;
+    a.target = '_blank';
+    ops.append(a);
+  }
+  ops.append(remove);
+  body.append(ops);
+  dialog.setAttribute('aria-label', w.text || key);
+  dialog.replaceChildren(body);
+}
+
+// 从被点的词卡位置放大到中间
+function show(key, from) {
+  openKey = key;
+  fillDetail();
+  dialog.showModal();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const a = from.getBoundingClientRect();
+  const b = dialog.getBoundingClientRect();
+  const dx = a.left + a.width / 2 - (b.left + b.width / 2);
+  const dy = a.top + a.height / 2 - (b.top + b.height / 2);
+  dialog.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${a.width / b.width})`, opacity: .2 }, { transform: 'none', opacity: 1 }],
+    { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
+
+// 点遮罩关闭
+dialog.onclick = (e) => { if (e.target === dialog) dialog.close(); };
+dialog.onclose = () => {
+  const item = [...$('list').children].find((n) => n.dataset.key === openKey);
+  openKey = null;
+  item?.querySelector('.word-open').focus({ preventScroll: true });
+};
+
 function render() {
   const q = $('search').value.trim().toLowerCase();
   const filter = $('filter').value;
-  const items = Object.entries(words)
+  const all = Object.entries(words).filter(([, w]) => w && typeof w === 'object');
+  const items = all
     .filter(([k, w]) => {
-      if (!w || typeof w !== 'object') return false;
       const translation = typeof w.translation === 'string' ? w.translation : '';
       return (filter === 'all' || w.status === filter) && (!q || String(k).toLowerCase().includes(q) || translation.toLowerCase().includes(q));
     })
-    .sort((a, b) => (Number(b[1]?.addedAt) || 0) - (Number(a[1]?.addedAt) || 0));
+    .sort((a, b) => (Number(b[1].addedAt) || 0) - (Number(a[1].addedAt) || 0));
 
-  $('list').replaceChildren(...items.map(([key, w]) => {
-    const item = el('div', 'word');
-    const head = el('div', 'word-head');
-    head.append(el('strong', '', w.text || key), el('span', 'word-translation', w.translation || '暂无释义'));
-    const status = el('span', `word-status ${w.status === 'mastered' ? 'mastered' : 'learning'}`, w.status === 'mastered' ? '已掌握' : '学习中');
-    head.append(status);
-    const ops = el('div', 'ops');
-    const learning = w.status === 'learning';
-    ops.append(
-      button('发音', () => chrome.runtime.sendMessage({ type: 'speak', text: w.text })),
-      button(learning ? '标为已掌握' : '重新学习', () => chrome.runtime.sendMessage({ type: 'setStatus', key, status: learning ? 'mastered' : 'learning' })),
-      button('删除', () => chrome.runtime.sendMessage({ type: 'remove', key })),
-    );
-    if (/^https?:/.test(w.url)) {
-      const a = el('a', 'hint', '来源网页');
-      a.href = w.url;
-      a.target = '_blank';
-      ops.append(a);
-    }
-    item.append(head, el('div', 'context', w.context || ''));
-    if (w.ai && typeof w.ai.answer === 'string') {
-      const details = el('details');
-      details.append(el('summary', 'hint', 'AI 解释'), WL_explanation(w.ai.answer));
-      item.append(details);
-    }
-    item.append(ops);
-    return item;
-  }));
-  if (!items.length) $('list').append(el('p', 'hint', '这里还没有单词。打开英文网页，单击单词后点星标即可收藏。'));
+  $('count').textContent = items.length === all.length ? `共 ${all.length} 个单词` : `显示 ${items.length} 个 · 共 ${all.length} 个`;
+  $('list').replaceChildren(...items.map(([key, w]) => card(key, w)));
+  if (!items.length) $('list').append(el('p', 'word-empty', all.length ? '没有符合条件的单词。' : '这里还没有单词。打开英文网页，单击单词后点星标即可收藏。'));
+  if (openKey !== null) {
+    if (words[openKey]) fillDetail();
+    else dialog.close();
+  }
 }
 
 $('export').onclick = () => {
