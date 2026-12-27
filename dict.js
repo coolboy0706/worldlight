@@ -55,7 +55,7 @@
     if (cambridge) WL_cambridge.arrange(root);
     // 目录跳转只滚动卡片，不滚动网页
     const jump = (name) => {
-      const card = host.closest('.card');
+      const card = host.closest('.card, .word-detail');
       if (!card) return;
       const target = [...root.querySelectorAll('[name]')].find((n) => n.getAttribute('name') === name);
       let at = target?.nextElementSibling;
