@@ -6,17 +6,17 @@
 
 ![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-24577A?logo=googlechrome&logoColor=white) ![Manifest V3](https://img.shields.io/badge/Manifest-V3-38665B) ![版本 0.17.1](https://img.shields.io/badge/version-0.17.1-465477) [![MIT](https://img.shields.io/badge/license-MIT-38665B)](LICENSE)
 
-[下载 ZIP](https://github.com/coolboy0706/worldlight/archive/refs/heads/main.zip) · [安装与升级](#安装与升级) · [双语词卡](#双语词卡) · [复习与备份](#复习与备份) · [可选服务](#可选服务) · [数据与权限](#数据与权限)
+[下载 ZIP](https://github.com/coolboy0706/worldlight/releases/download/v0.17.1/worldlight-v0.17.1.zip) · [安装与升级](#安装与升级) · [双语词卡](#双语词卡) · [复习与备份](#复习与备份) · [可选服务](#可选服务) · [数据与权限](#数据与权限)
 
 ![生词本：搜索、掌握状态、词汇难度和带原句的故事词卡](docs/vocabulary.png)
 
-*截图来自扩展实际界面，使用示例词条、译文与解释。难度仅供学习参考，A3、B3、C3 是自定义档位，不是官方 CEFR 等级。*
+*截图在独立浏览器配置中拍摄。单词、释义和原句取自实际收藏，译文、解释和学习进度用于演示。难度仅供学习参考，A3、B3、C3 是自定义档位，不是官方 CEFR 等级。*
 
 ## 安装与升级
 
 使用桌面版 **Chrome 116 或更新版本**。无需编译，也不用先申请 AI 密钥。
 
-1. [下载主分支 ZIP](https://github.com/coolboy0706/worldlight/archive/refs/heads/main.zip)，解压后把 `worldlight-main` 放到固定位置。
+1. [下载 worldlight-v0.17.1.zip](https://github.com/coolboy0706/worldlight/releases/download/v0.17.1/worldlight-v0.17.1.zip)，解压后把 `worldlight` 放到固定位置。
 2. 在 Chrome 地址栏输入 `chrome://extensions`，打开右上角的「开发者模式」。
 3. 点击「加载已解压的扩展程序」，选择**直接包含 `manifest.json` 的文件夹**，不要选 `docs` 或 `mcp`。
 4. 刷新已经打开的英文网页。双击英文单词或拖选短语，看到「翻译」「提问」「高亮」工具栏就装好了。
@@ -34,11 +34,15 @@
 
 在插件弹窗或设置里可切换**经典、辞书、自然、太空、萌物**五套皮肤。链接、按钮及部分编辑区域不会响应高亮词单击。Chrome 内部页、扩展商店和内置 PDF 阅读器不支持网页划词。
 
+![设置页中的五套皮肤：经典、辞书、自然、太空和萌物](docs/appearance.png)
+
 ## 双语词卡
 
-读到 *Finding that old map was pure serendipity.* 时，记住「幸运」还不够。这里的重点是**没有刻意寻找，却碰巧发现了好东西**。词卡把英文单词、中文对应词和故事插画放在一起，还能朗读单词和整句。
+> The objective should be to reduce wasted exploration while preserving **serendipity**.
 
-<p align="center"><img src="docs/context-card.png" width="620" alt="serendipity 详情：翻书时意外发现藏宝图，原句和译文分别高亮 serendipity 和意外之喜"></p>
+这里的 *serendipity* 不是泛泛的「幸运」。作者想减少无谓的探索，又不想失去**意外发现好东西的机会**。词卡里的人正翻着旧书，一张藏宝图滑了出来。词卡把英文单词、中文对应词和故事插画放在一起，还能朗读单词和整句。
+
+<p align="center"><img src="docs/context-card.png" width="620" alt="serendipity 详情：翻书时意外发现藏宝图，原句和译文分别高亮 serendipity 和意外发现的机会"></p>
 
 - **看原句**：配置文本模型后，打开带原句的词卡会自动生成中文译文，突出对应词义。同一个词、同一句话的译文会在本机缓存。
 - **看解释**：AI 结合上下文解释词义和搭配。已有同句解释时优先复用。
@@ -50,7 +54,26 @@
 
 从插件弹窗进入「今日复习」。可以先看原句回想单词，也可以开启选择题。题目优先使用收藏时的原句；没有合适选项时，仍可用回忆模式练习。
 
-![今日复习：看原句填空，查看复习进度和学习记录](docs/practice.png)
+### 用收藏的原句做选择题
+
+比如收藏了 *dopamine*，复习时看到的就是 **There’s more ______ in creation than consumption.** 用 `1`、`2`、`3` 选词。答错可以继续试，答对后再看完整原句和解释。
+
+![太空主题：在原句中选出 dopamine、insulin 或 cortisol](docs/choice.png)
+
+<details>
+<summary>查看答对后的释义、朗读和评分界面</summary>
+
+![答对后显示 dopamine、原句和复习按钮](docs/answer.png)
+
+</details>
+
+<details>
+<summary>不想看选项？关闭选择题，试试原句回忆模式</summary>
+
+![自然主题：先回想单词，再点看答案](docs/practice.png)
+
+</details>
+
 
 按「认识 / 模糊 / 忘了」（快捷键 `1` / `2` / `3`）记录结果。连续选择「认识」的复习间隔依次为 **1、3、7、15、30 天**；选「忘了」的词会在本轮再次出现。提前练习只记次数，不改复习计划。
 
