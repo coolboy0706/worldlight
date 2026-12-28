@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>worldlight 设置</title>
   <link rel="stylesheet" href="ui.css">
+  <script src="skins.js"></script>
 </head>
 <body>
 <main class="settings-page">
@@ -23,7 +24,15 @@
   <form id="form">
     <section class="settings-section">
       <div class="section-heading">
-        <div><span class="section-index">01</span><h2>划词与高亮</h2></div>
+        <div><span class="section-index">01</span><h2>皮肤</h2></div>
+        <p>只换外观，功能不变。点一下立即生效，跟随系统的深浅色。</p>
+      </div>
+      <div class="skin-grid" id="skins" role="group" aria-label="皮肤"></div>
+    </section>
+
+    <section class="settings-section">
+      <div class="section-heading">
+        <div><span class="section-index">02</span><h2>划词与高亮</h2></div>
         <p>控制网页中如何触发查词，以及收藏单词的显示方式。</p>
       </div>
       <div class="card">
@@ -36,7 +45,7 @@
 
     <section class="settings-section">
       <div class="section-heading">
-        <div><span class="section-index">02</span><h2>翻译引擎</h2></div>
+        <div><span class="section-index">03</span><h2>翻译引擎</h2></div>
         <p>选择默认翻译来源。查词卡片中仍然可以临时切换其他引擎。</p>
       </div>
       <div class="card">
@@ -46,7 +55,7 @@
 
     <section class="settings-section">
       <div class="section-heading">
-        <div><span class="section-index">03</span><h2>本地词典</h2></div>
+        <div><span class="section-index">04</span><h2>本地词典</h2></div>
         <p>导入 MDict 词库后，可以直接在本机查词，不需要请求在线翻译服务。</p>
       </div>
       <div class="card resource-card">
@@ -67,7 +76,7 @@
 
     <section class="settings-section">
       <div class="section-heading">
-        <div><span class="section-index">04</span><h2>中转 API</h2></div>
+        <div><span class="section-index">05</span><h2>中转 API</h2></div>
         <p>兼容 OpenAI 接口格式的中转服务，用于 AI 翻译、语境解释和可选的 API 发音。</p>
       </div>
       <div class="card">
@@ -79,7 +88,7 @@
 
     <section class="settings-section">
       <div class="section-heading">
-        <div><span class="section-index">05</span><h2>发音</h2></div>
+        <div><span class="section-index">06</span><h2>发音</h2></div>
         <p>选择单词朗读的语音服务和音色。</p>
       </div>
       <div class="card">
@@ -93,7 +102,7 @@
 
     <section class="settings-section">
       <div class="section-heading">
-        <div><span class="section-index">06</span><h2>Obsidian 同步</h2></div>
+        <div><span class="section-index">07</span><h2>Obsidian 同步</h2></div>
         <p>通过 Local REST API 将收藏的单词保存到你的 Obsidian 知识库。</p>
       </div>
       <div class="card">

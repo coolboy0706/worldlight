@@ -44,6 +44,17 @@ const el = (tag, cls, text) => {
   for (const b of $('colors').children) b.onclick = () => { settings.color = b.dataset.color; save(); syncColors(); };
   syncColors();
 
+  const syncSkins = () => {
+    for (const b of $('skins').children) b.setAttribute('aria-pressed', String(b.dataset.skinId === WL_skinOf(settings.skin)));
+  };
+  $('skins').replaceChildren(...Object.entries(WL_SKINS).map(([id, skin]) => {
+    const b = el('button', 'skin', skin.name);
+    b.dataset.skinId = id;
+    b.onclick = () => { settings.skin = id; save(); syncSkins(); };
+    return b;
+  }));
+  syncSkins();
+
   const all = Object.values(words).filter((w) => w && typeof w === 'object');
   const midnight = new Date().setHours(0, 0, 0, 0);
   $('today').textContent = all.filter((w) => w.addedAt >= midnight).length;

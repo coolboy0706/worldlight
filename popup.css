@@ -90,6 +90,10 @@ select:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px color-
 .colors button { width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); transition: transform .15s ease, box-shadow .15s ease; }
 .colors button:hover { transform: scale(1.12); }
 .colors button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--c); }
+.skin-row { flex-direction: column; align-items: stretch; justify-content: center; gap: 6px; padding: 9px 0 11px; }
+.skins { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.skin { min-height: 28px; padding: 3px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--card-soft); color: var(--fg); font-size: 11px; }
+.skin[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .review-button { width: 100%; display: flex; align-items: center; gap: 11px; margin: 12px 0 15px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--accent) 23%, var(--line)); border-radius: 14px; background: var(--accent-soft); color: var(--fg); text-align: left; transition: transform .15s ease, border-color .15s ease; }
 .review-button:hover { transform: translateY(-1px); border-color: var(--accent); }
 .review-icon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; background: var(--card); color: var(--accent); font-size: 18px; font-weight: 700; }

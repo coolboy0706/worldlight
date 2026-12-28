@@ -52,8 +52,8 @@ globalThis.WL_markdown = (text) => {
 
 // 每个词固定一种颜色（生词本和复习页一致），方便靠颜色联想
 globalThis.WL_tone = (key) => {
-  const tones = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
-  return tones[([...key].reduce((n, c) => Math.imul(n ^ c.codePointAt(0), 16777619) >>> 0, 2166136261) >>> 8) % tones.length];
+  const hash = [...key].reduce((n, c) => Math.imul(n ^ c.codePointAt(0), 16777619) >>> 0, 2166136261);
+  return `var(--t${((hash >>> 8) % 6) + 1})`;
 };
 globalThis.WL_speakerIcon = () => {
   const ns = 'http://www.w3.org/2000/svg';

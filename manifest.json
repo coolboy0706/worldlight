@@ -41,6 +41,7 @@
       ],
       "js": [
         "lang.js",
+        "skins.js",
         "render.js",
         "cambridge.js",
         "dict.js",

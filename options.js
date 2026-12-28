@@ -50,6 +50,42 @@ document.getElementById('listen').onclick = () => run(async () => { await save()
 document.getElementById('testObs').onclick = () => run(async () => { await save(); await send({ type: 'testObsidian', config: values() }); }, 'Obsidian 连接成功');
 document.getElementById('syncObs').onclick = () => run(async () => { await save(); await send({ type: 'syncObsidian' }); }, '已同步到 Obsidian');
 
+// ---------- 皮肤 ----------
+const skins = document.getElementById('skins');
+const dark = matchMedia('(prefers-color-scheme: dark)');
+const showSkins = async () => {
+  const { settings = {} } = await chrome.storage.local.get('settings');
+  const current = WL_skinOf(settings.skin);
+  skins.replaceChildren(...Object.entries(WL_SKINS).map(([id, skin]) => {
+    const c = dark.matches ? skin.dark || skin.previewDark : skin.light || skin.preview;
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'skin-tile';
+    tile.dataset.skinId = id;
+    tile.setAttribute('aria-pressed', String(id === current));
+    // 缩略图直接用这套皮肤自己的颜色和圆角
+    const thumb = document.createElement('span');
+    thumb.className = `skin-thumb skin-thumb-${id}`;
+    for (const [k, v] of Object.entries(c)) thumb.style.setProperty(`--p-${k}`, v);
+    thumb.style.fontFamily = skin.font || '';
+    thumb.innerHTML = '<i><b>Aa</b><em></em><em></em></i>'; // 固定的示意图
+    const name = document.createElement('b');
+    name.textContent = skin.name;
+    const note = document.createElement('small');
+    note.textContent = skin.note;
+    tile.append(thumb, name, note);
+    tile.onclick = async () => {
+      const { settings: now = {} } = await chrome.storage.local.get('settings');
+      await chrome.storage.local.set({ settings: { ...now, skin: id } });
+      for (const other of skins.children) other.setAttribute('aria-pressed', String(other === tile));
+      status(`已换成“${skin.name}”`);
+    };
+    return tile;
+  }));
+};
+dark.addEventListener('change', showSkins);
+showSkins();
+
 // ---------- 本地词典 ----------
 const info = document.getElementById('dictInfo');
 const setHasDict = async (hasDict) => {

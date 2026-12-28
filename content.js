@@ -213,7 +213,7 @@
     host = document.createElement('wordlight-card');
     host.style.cssText = 'position:absolute;top:0;left:0;z-index:2147483647;';
     const root = host.attachShadow({ mode: 'open' });
-    root.append(el('style', '', CSS_TEXT));
+    root.append(el('style', '', CSS_TEXT), el('style', '', WL_skinCss(settings.skin, 'shadow')));
     card = el('div', 'card');
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-label', '翻译卡片');
@@ -427,7 +427,7 @@
     const node = document.createElement('wordlight-card');
     node.style.cssText = 'position:fixed;top:0;left:0;z-index:2147483647;';
     const root = node.attachShadow({ mode: 'open' });
-    root.append(el('style', '', CSS_TEXT));
+    root.append(el('style', '', CSS_TEXT), el('style', '', WL_skinCss(settings.skin, 'shadow')));
     const panel = el('div', 'card ask');
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', '提问');
@@ -535,7 +535,7 @@
       button { all: unset; cursor: pointer; color: #f4f4f8; padding: 7px 10px; border-radius: 7px; }
       button:hover { background: #4f46e5; }
       button:focus-visible { outline: 2px solid #a5b4fc; }
-    `));
+    `), el('style', '', WL_skinCss(settings.skin, 'shadow')));
     const bar = el('div', 'bar');
     const add = (label, onClick) => {
       const b = el('button', '', label);
