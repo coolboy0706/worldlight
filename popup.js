@@ -82,7 +82,7 @@ const el = (tag, cls, text) => {
     row.append(label, play);
     return row;
   }));
-  if (!recent.length) $('recent').append(el('p', 'empty', '在英文网页上单击单词，点星标收藏'));
+  if (!recent.length) $('recent').append(el('p', 'empty', '在英文网页上划选单词，点翻译后再点星标收藏'));
 
   $('book').onclick = () => chrome.tabs.create({ url: 'words.html' });
   $('options').onclick = () => chrome.runtime.openOptionsPage();

@@ -1,4 +1,5 @@
 import { STEPS, addResult, dayKey, isDue, tally, total } from './srs.js';
+import {validQuiz} from './supplement.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -22,6 +23,7 @@ async function send(msg) {
 const speak = (text) => send({ type: 'speak', text }).catch(() => {});
 
 let { words = {}, reviewLog = {} } = await chrome.storage.local.get(['words', 'reviewLog']);
+let { reviewChoiceMode: choiceMode = true } = await chrome.storage.local.get('reviewChoiceMode');
 let queue = [];
 let initialTotal = 0;
 let practice = false; // 提前练习不改变复习计划
@@ -34,9 +36,24 @@ function start(all) {
   session = tally();
   queue = Object.keys(words).filter((k) => (all ? words[k].status === 'learning' : isDue(words[k])));
   initialTotal = queue.length;
+  if (choiceMode) chrome.runtime.sendMessage({ type: 'prepareQuizzes', keys: queue }).catch(() => {});
   show();
   renderStats();
 }
+
+const choiceToggle = $('choiceToggle');
+function paintChoiceToggle() {
+  choiceToggle.textContent = choiceMode ? '选择题：开' : '选择题：关';
+  choiceToggle.setAttribute('aria-pressed', String(choiceMode));
+}
+choiceToggle.onclick = async () => {
+  choiceMode = !choiceMode;
+  await chrome.storage.local.set({ reviewChoiceMode: choiceMode });
+  paintChoiceToggle();
+  if (choiceMode) chrome.runtime.sendMessage({ type: 'prepareQuizzes', keys: queue }).catch(() => {});
+  show();
+};
+paintChoiceToggle();
 
 // ---------- 数据面板 ----------
 const allTime = () => Object.values(reviewLog).map(tally).reduce((sum, t) => ({ good: sum.good + t.good, hard: sum.hard + t.hard, again: sum.again + t.again }), tally());
@@ -119,7 +136,9 @@ function renderWeak() {
   for (const { key, w, t } of weak) {
     const li = el('li');
     li.style.setProperty('--tone', WL_tone(key));
-    li.append(el('strong', '', w.text), el('span', '', [t.again && `忘了 ${t.again}`, t.hard && `模糊 ${t.hard}`].filter(Boolean).join(' · ')));
+    const copy = el('div', 'weak-copy');
+    copy.append(el('strong', '', w.text || key), el('small', 'weak-translation', w.translation || '暂无中文释义'));
+    li.append(copy, el('span', 'weak-count', [t.again && `忘了 ${t.again}`, t.hard && `模糊 ${t.hard}`].filter(Boolean).join(' · ')));
     list.append(li);
   }
   box.append(list);
@@ -206,8 +225,37 @@ function show() {
   const parts = split(w);
   // 原句里找不到可挖空的词时，直接给单词让你回想意思
   const question = parts.length > 1 ? sentence(parts, true) : el('p', 'sentence word', w.text);
+  const baseLabel = parts.length > 1 ? '空格里是哪个词？' : '这个词是什么意思？';
+  if (choiceMode && validQuiz(w)) {
+    // 有原句就考原句；收藏时没带句子的词才用内置题库的例句
+    const prompt = parts.length > 1 ? '' : w.quiz.prompt;
+    const label = el('div', 'question-label', prompt || parts.length > 1 ? '根据句意，选出空缺的词或短语' : '根据中文释义，选出对应的英文词或短语');
+    const choiceQuestion = prompt ? sentence(prompt.split(/(______)/), true) : parts.length > 1 ? question : el('p', 'sentence word', w.translation || '这个词的中文释义');
+    const choices = el('div', 'choice-list');
+    const wrongNote = el('div', 'choice-feedback is-wrong');
+    wrongNote.setAttribute('role', 'status');
+    wrongNote.hidden = true;
+    w.quiz.options.forEach((option, i) => {
+      // 选错只标红、留在本题；选对了才显示详情
+      const pick = button('', () => {
+        if (option.word === w.quiz.correct) return reveal(key, { selected: option.word, correct: true }, { label, question: choiceQuestion });
+        pick.classList.add('is-wrong');
+        pick.disabled = true;
+        wrongNote.textContent = '不正确，再选一次';
+        wrongNote.hidden = false;
+      }, 'choice-option');
+      const copy = el('span', 'choice-copy');
+      copy.append(el('b', '', option.word), el('small', '', option.meaning));
+      pick.append(el('kbd', '', String(i + 1)), copy);
+      choices.append(pick);
+    });
+    $('quiz').replaceChildren(history(w), label, choiceQuestion, choices, wrongNote);
+    choices.querySelector('button')?.focus();
+    return;
+  }
+  const label = el('div', 'question-label', choiceMode ? '选择题选项未准备好，暂用回忆模式' : baseLabel);
   const reveal_ = button('看答案', () => reveal(key), 'primary reveal');
-  $('quiz').replaceChildren(history(w), el('div', 'question-label', parts.length > 1 ? '空格里是哪个词？' : '这个词是什么意思？'), question, row(reveal_));
+  $('quiz').replaceChildren(history(w), label, question, row(reveal_));
   reveal_.focus();
 }
 
@@ -221,8 +269,9 @@ function after(w, key, result) {
   return next >= STEPS.length ? '标为已掌握' : `${STEPS[next]} 天后`;
 }
 
-function reveal(key) {
+function reveal(key, choiceResult = null, prompt = null) {
   const w = words[key];
+  if (!w) return show();
   const answer = el('div');
   const showAi = () => answer.replaceChildren(WL_explanation(w.ai.answer));
   if (w.ai) showAi();
@@ -265,7 +314,8 @@ function reveal(key) {
   const grades = el('div', 'grade');
   KINDS.forEach(([kind, label], i) => {
     const b = button('', mark(kind), kind);
-    b.append(el('b', '', label), el('small', '', after(w, key, kind)), el('kbd', '', String(i + 1)));
+    b.setAttribute('aria-keyshortcuts', String(i + 1));
+    b.append(el('b', '', label), el('small', '', after(w, key, kind)));
     grades.append(b);
   });
 
@@ -275,8 +325,10 @@ function reveal(key) {
   sound.append(WL_speakerIcon());
   head.append(el('h2', '', w.text), sound);
 
+  const feedback = choiceResult && el('div', `choice-feedback ${choiceResult.correct ? 'is-correct' : 'is-wrong'}`, choiceResult.correct ? '回答正确' : `正确答案：${w.quiz?.correct || w.text} · ${w.translation || ''}`);
   $('quiz').replaceChildren(
     history(w),
+    ...(prompt ? [prompt.label, prompt.question, feedback] : []),
     head,
     el('div', 'answer-translation', w.translation),
     ...(w.context ? [sentence(split(w)), row(button('读整句', () => speak(w.context)))] : []),
@@ -288,8 +340,21 @@ function reveal(key) {
 // 快捷键 1 / 2 / 3 评分
 document.addEventListener('keydown', (e) => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-  const b = $('quiz').querySelectorAll('.grade button')[['1', '2', '3'].indexOf(e.key)];
-  if (b) b.click();
+  const index = ['1', '2', '3'].indexOf(e.key);
+  if (index < 0) return;
+  const choices = $('quiz').querySelectorAll('.choice-list button');
+  const grades = $('quiz').querySelectorAll('.grade button');
+  (choices.length ? choices[index] : grades[index])?.click();
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  if (changes.reviewChoiceMode) { choiceMode = changes.reviewChoiceMode.newValue !== false; paintChoiceToggle(); if (!$('quiz').querySelector('.answer-head')) show(); }
+  if (!changes.words) return;
+  words = changes.words.newValue || {};
+  const key = queue[0];
+  if (key && !Object.hasOwn(words,key)) return show();
+  if (choiceMode && key && words[key]?.quiz && !$('quiz').querySelector('.choice-list, .answer-head')) show();
 });
 
 start(false);

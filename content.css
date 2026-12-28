@@ -3,17 +3,17 @@ html[data-wl-color="blue"] { --wl-line: #3b82f6; --wl-fill: rgba(59, 130, 246, .
 html[data-wl-color="green"] { --wl-line: #10b981; --wl-fill: rgba(16, 185, 129, .26); }
 html[data-wl-color="pink"] { --wl-line: #ec4899; --wl-fill: rgba(236, 72, 153, .24); }
 
-::highlight(wordlight) {
+::highlight(worldlight) {
   text-decoration: underline;
   text-decoration-color: #f59e0b;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
 }
-html[data-wl-color="blue"] ::highlight(wordlight) { text-decoration-color: #3b82f6; }
-html[data-wl-color="green"] ::highlight(wordlight) { text-decoration-color: #10b981; }
-html[data-wl-color="pink"] ::highlight(wordlight) { text-decoration-color: #ec4899; }
+html[data-wl-color="blue"] ::highlight(worldlight) { text-decoration-color: #3b82f6; }
+html[data-wl-color="green"] ::highlight(worldlight) { text-decoration-color: #10b981; }
+html[data-wl-color="pink"] ::highlight(worldlight) { text-decoration-color: #ec4899; }
 
-html[data-wl-style="background"] ::highlight(wordlight) { text-decoration: none; background-color: rgba(245, 158, 11, .28); }
-html[data-wl-style="background"][data-wl-color="blue"] ::highlight(wordlight) { background-color: rgba(59, 130, 246, .26); }
-html[data-wl-style="background"][data-wl-color="green"] ::highlight(wordlight) { background-color: rgba(16, 185, 129, .26); }
-html[data-wl-style="background"][data-wl-color="pink"] ::highlight(wordlight) { background-color: rgba(236, 72, 153, .24); }
+html[data-wl-style="background"] ::highlight(worldlight) { text-decoration: none; background-color: rgba(245, 158, 11, .28); }
+html[data-wl-style="background"][data-wl-color="blue"] ::highlight(worldlight) { background-color: rgba(59, 130, 246, .26); }
+html[data-wl-style="background"][data-wl-color="green"] ::highlight(worldlight) { background-color: rgba(16, 185, 129, .26); }
+html[data-wl-style="background"][data-wl-color="pink"] ::highlight(worldlight) { background-color: rgba(236, 72, 153, .24); }

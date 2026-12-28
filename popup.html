@@ -6,6 +6,8 @@
   <title>worldlight</title>
   <link rel="stylesheet" href="popup.css">
   <script src="skins.js"></script>
+  <link rel="stylesheet" href="orbit.css">
+  <link rel="stylesheet" href="editions.css">
 </head>
 <body>
   <header class="topbar">
@@ -59,9 +61,17 @@
   </section>
 
   <button id="review" class="review-button">
-    <span class="review-icon" aria-hidden="true">↗</span>
+    <span class="review-icon" aria-hidden="true">
+      <svg class="ui-icon review-symbol" viewBox="0 0 24 24" focusable="false">
+        <rect x="4" y="5" width="12" height="14" rx="2.2" />
+        <path d="M8 9h4M8 12h4M8 15h2" />
+        <path d="m15.5 15.5 1.5 1.5 3-3.5" />
+      </svg>
+    </span>
     <span class="review-copy"><b id="reviewTitle">今日复习</b><small id="reviewDescription">按记忆曲线巩固已收藏的单词</small></span>
-    <span class="review-arrow" aria-hidden="true">›</span>
+    <span class="review-arrow" aria-hidden="true">
+      <svg class="ui-icon" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+    </span>
   </button>
 
   <div class="section-heading"><h2>最近收藏</h2><span>RECENT</span></div>
@@ -69,7 +79,7 @@
   <p id="error" role="status"></p>
 
   <footer>
-    <button id="book" class="primary">打开生词本 <span aria-hidden="true">→</span></button>
+    <button id="book" class="primary">打开生词本 <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6" /></svg></button>
     <button id="options" class="secondary">设置</button>
   </footer>
   <script type="module" src="popup.js"></script>

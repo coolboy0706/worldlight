@@ -1,0 +1,5 @@
+本地分级参考数据（不含个人例句和释义）
+来源 https://github.com/openlanguageprofiles/olp-en-cefrj
+core-levels.js — The CEFR-J Wordlist Version 1.5. Compiled by Yukio Tono, Tokyo University of Foreign Studies. Retrieved from http://www.cefr-j.org/download.html on 1/20/2020. © Tono Laboratory at TUFS. Research and commercial use permitted with attribution. Neither CEFR-J nor Open Language Profiles is responsible for inaccuracies or damages.
+advanced-levels.js — Octanove Labs, Octanove Vocabulary Profile C1/C2, version 1.0. Source and derived data in advanced-levels.js under CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/ .
+Changes to both tables: lowercased, split slash variants, removed POS, retained lowest level per headword, converted to JS Map. Worldlight 的九档难度是学习参考，A3/B3/C3 是自定义扩展，不是官方 CEFR 评级。

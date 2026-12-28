@@ -1,11 +1,25 @@
 // 读取 MDict 的 .mdx 词典（格式版本 1.2 / 2.0，zlib 或不压缩）。
 // 导入时只建索引，释义在查词时从文件里按需解压。
-const openDb = () => new Promise((resolve, reject) => {
-  const req = indexedDB.open('wordlight-dict', 1);
-  req.onupgradeneeded = () => { req.result.createObjectStore('meta'); req.result.createObjectStore('words'); };
-  req.onsuccess = () => resolve(req.result);
-  req.onerror = () => reject(req.error);
-});
+const DICT_DB = 'worldlight-dict';
+const LEGACY_DICT_DB = 'word' + 'light-dict';
+let selectedDb;
+function dictionaryDbName() {
+  // 同一扩展内保留旧词典，不复制大文件；新安装使用新名称。
+  selectedDb ??= indexedDB.databases().then((databases) => {
+    const names = new Set(databases.map(({ name }) => name));
+    return names.has(LEGACY_DICT_DB) && !names.has(DICT_DB) ? LEGACY_DICT_DB : DICT_DB;
+  }).catch((error) => { selectedDb = undefined; throw error; });
+  return selectedDb;
+}
+const openDb = async () => {
+  const name = await dictionaryDbName();
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(name, 1);
+    req.onupgradeneeded = () => { req.result.createObjectStore('meta'); req.result.createObjectStore('words'); };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+};
 const done = (tx) => new Promise((resolve, reject) => {
   tx.oncomplete = resolve;
   tx.onerror = tx.onabort = () => reject(tx.error);

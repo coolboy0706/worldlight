@@ -116,7 +116,8 @@ export function parseCsv(text, keyOf) {
 export function parseBackup(json) {
   let data;
   try { data = JSON.parse(json); } catch { throw new Error('这不是有效的备份文件'); }
-  if (data?.app !== 'wordlight' || typeof data.words !== 'object' || !data.words) throw new Error('这不是 worldlight 的备份文件');
+  const legacyApp = 'word' + 'light'; // 仍可恢复旧版导出的备份
+  if (!['worldlight', legacyApp].includes(data?.app) || typeof data.words !== 'object' || !data.words) throw new Error('这不是 worldlight 的备份文件');
   const str = (v) => (typeof v === 'string' ? v : '');
   return Object.fromEntries(Object.entries(data.words)
     .filter(([, w]) => w && str(w.text) && str(w.translation))

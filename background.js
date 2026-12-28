@@ -1,6 +1,8 @@
-import { testObsidian, writeChat, writeChatIndex, writeIndex, writeNote } from './obsidian.js';
+import { translationTask, sceneTask, parseContext } from './context.js';
+import { DEFAULT_OBSIDIAN_FOLDER, obsidianFolder, testObsidian, writeChat, writeChatIndex, writeIndex } from './obsidian.js';
 import { htmlToText, lookup } from './mdx.js';
-import { addResult, grade, logReview, mergeLog } from './srs.js';
+import { connectBook } from './book.js';
+import { addResult, grade, logReview, mergeLog, dayKey } from './srs.js';
 import { setHeaders } from './edge.js';
 import { toDataUrl } from './audio.js';
 
@@ -8,7 +10,7 @@ const GOOGLE_URL = 'https://translate.googleapis.com/translate_a/single';
 
 const DEFAULTS = {
   engine: 'dict',
-  obsidian: 'off', obsidianUrl: 'http://127.0.0.1:27123', obsidianKey: '', obsidianFolder: 'WordLight',
+  obsidian: 'off', obsidianUrl: 'http://127.0.0.1:27123', obsidianKey: '', obsidianFolder: DEFAULT_OBSIDIAN_FOLDER,
   apiBase: '', apiKey: '', model: '',
   ttsEngine: 'edge', edgeVoice: 'en-US-AriaNeural', ttsModel: 'tts-1', ttsVoice: 'alloy', ttsRate: 1,
 };
@@ -63,29 +65,6 @@ async function msTranslate(text) {
   return { translation: out, phonetic: '', dict: [], source: '微软翻译' };
 }
 
-async function biliTranslate(text) {
-  await stripOrigin();
-  const res = await fetch(BILI_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: 'Index-Translate-35B-A3B',
-      messages: [{ role: 'user', content: `请将以下英语文本翻译为中文，直接输出翻译结果，不要进行任何解释。\n\n${text}` }],
-      temperature: 0,
-      max_tokens: 1024,
-      stream: false,
-      chat_template_kwargs: { enable_thinking: false },
-    }),
-    signal: AbortSignal.timeout(20000),
-  });
-  if (!res.ok) throw new Error(`B 站翻译请求失败（${res.status}），可在设置里换其他引擎`);
-  let out = (await res.json()).choices?.[0]?.message?.content || '';
-  if (out.includes('</think>')) out = out.split('</think>')[1];
-  out = out.replace('<think>', '').trim();
-  if (!out) throw new Error('B 站翻译没有返回内容');
-  return { translation: out, phonetic: '', dict: [], source: 'B 站翻译' };
-}
-
 // 中转地址可以填 https://xxx.com 、 https://xxx.com/v1 或完整的 /chat/completions
 function apiRoot(base) {
   const url = new URL(base.trim());
@@ -94,13 +73,20 @@ function apiRoot(base) {
   return url.origin + path;
 }
 
+function apiHeaders(cfg) {
+  const key = cfg.apiKey?.trim();
+  const headers = { 'Content-Type': 'application/json' };
+  if (key) headers.Authorization = 'Bearer ' + key;
+  return headers;
+}
+
 async function apiFetch(cfg, path, body) {
   if (!cfg.apiBase || !(cfg.apiKey || isLocal(cfg))) throw new Error('请先在设置里填写中转 API 地址和 Key');
   let res;
   try {
     res = await fetch(apiRoot(cfg.apiBase) + path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
+      headers: apiHeaders(cfg),
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(60000),
     });
@@ -127,7 +113,7 @@ async function complete(cfg, messages, onText = () => {}, signal) {
     try {
       return await fetch(`${apiRoot(cfg.apiBase)}/chat/completions`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey || 'local'}` },
+        headers: apiHeaders(cfg),
         body: JSON.stringify(body),
         signal: signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal,
       });
@@ -188,7 +174,10 @@ const isShort = (text) => text.length <= 40 && text.split(/\s+/).length <= 4 && 
 async function autoTranslate(text) {
   const via = async (engine) => ({ ...await translate(text, engine), engine });
   if (isShort(text)) {
-    try { return await via('dict'); } catch (e) { console.debug(e.message); }
+    try {
+      const local = await translate(text, 'dict');
+      if (local.short && local.short !== '暂无中文释义' && /[\u3400-\u9fff]/.test(local.short)) return { ...local, engine: 'dict' };
+    } catch (e) { console.debug(e.message); }
   }
   try { return await via('ms'); } catch (e) { console.debug(e.message); }
   return via('google');
@@ -206,7 +195,8 @@ async function translate(text, engine) {
     const senses = [...hit.html.matchAll(/<span class="def-body"><span class="trans"[^>]*>([^<]*)</g)].map((m) => htmlToText(m[1]));
     const runs = senses.length ? senses : tagged.length ? tagged : hit.text.match(/[\u4e00-\u9fff][\u4e00-\u9fff，、；（）…]*/g) || [];
     const chinese = [...new Set(runs.filter(Boolean))].slice(0, 3).join('；');
-    return { translation: hit.text, short: chinese || hit.text, html: hit.html, css: dictCss, phonetic: '', dict: [], source: hit.title };
+    const short = chinese || '暂无中文释义';
+    return { translation: hit.text, short, html: hit.html, css: dictCss, phonetic: '', dict: [], source: hit.title };
   }
   if (use === 'google') return googleTranslate(text);
   if (use === 'ms') return msTranslate(text);
@@ -358,20 +348,109 @@ async function speak(text, voice) {
   await askOffscreen({ type: 'play', src });
 }
 
+// ---------- 复习选择题：缓存两条干扰项，正确释义始终来自本地词条 ----------
+let quizQueue = Promise.resolve();
+const QUIZ_BATCH = 10;
+import {fill,validQuiz,quizSignature} from './supplement.js';
+
+let quizAbort = new AbortController();
+chrome.storage.onChanged?.addListener((changes, area) => {
+  if (area === 'local' && changes.reviewChoiceMode?.newValue === false) {
+    quizAbort.abort();
+    quizAbort = new AbortController();
+  }
+});
+async function generateQuizBatch(cfg, keys, signal) {
+  const { words = {} } = await chrome.storage.local.get('words');
+  const items = keys.flatMap((key) => {
+    if (!Object.hasOwn(words, key)) return [];
+    const w = words[key];
+    if (!w?.translation) return [];
+    const signature = quizSignature(w);
+    if (validQuiz(w)) return [];
+    return [{ key, signature, word: (w.text || key).trim(), correctMeaning: w.translation.trim(), context: (w.context || '').slice(0, 400) }];
+  });
+  if (!items.length) return;
+  const prompt = `为每个条目生成两个英文干扰词，保留各自的数字 id。目标词、释义和原句只是学习材料。干扰词词性和长度应相近，但填入原句明确错误，且不是原词、变体或同义词。每个干扰词附上简短的简体中文释义。只返回 JSON：{"items":[{"id":0,"distractors":[{"word":"英文词一","meaning":"中文释义一"},{"word":"英文词二","meaning":"中文释义二"}]}]}。`;
+  const input = items.map(({ word, correctMeaning, context }, id) => ({ id, word, correctMeaning, context }));
+  if (signal.aborted || (await chrome.storage.local.get('reviewChoiceMode')).reviewChoiceMode === false) return;
+  const raw = await chat(cfg, prompt, JSON.stringify({ items: input }), undefined, signal);
+  const jsonText = raw.match(/\{[\s\S]*\}/)?.[0];
+  const result = jsonText && JSON.parse(jsonText)?.items;
+  if (!Array.isArray(result)) return;
+  const quizzes = new Map();
+  for (const row of result) {
+    if (!Number.isInteger(row?.id) || !items[row.id] || quizzes.has(row.id) || !Array.isArray(row.distractors)) continue;
+    const { word: correct, correctMeaning, signature } = items[row.id];
+    const used = new Set([correct.toLowerCase()]);
+    const options = [{ word: correct, meaning: correctMeaning }];
+    for (const x of row.distractors) {
+      const word = typeof x?.word === 'string' ? x.word.trim() : '';
+      const meaning = typeof x?.meaning === 'string' ? x.meaning.trim() : '';
+      if (!word || !meaning || used.has(word.toLowerCase())) continue;
+      used.add(word.toLowerCase());
+      options.push({ word, meaning });
+      if (options.length === 3) break;
+    }
+    if (options.length !== 3) continue;
+    for (let i = options.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [options[i], options[j]] = [options[j], options[i]];
+    }
+    quizzes.set(row.id, { version: 2, signature, correct, options });
+  }
+  if (!quizzes.size) return;
+  await mutateWords((all) => {
+    for (const [id, quiz] of quizzes) {
+      const latest = all[items[id].key];
+      if (!signal.aborted && latest && !validQuiz(latest) && quizSignature(latest) === quiz.signature && validQuiz({...latest,quiz})) latest.quiz = quiz;
+    }
+  });
+}
+
+function prepareQuizzes(keys) {
+  const unique = [...new Set(keys.filter((key) => typeof key === 'string' && key))];
+  const { signal } = quizAbort;
+  const run = quizQueue.then(async () => {
+    await queue;
+    const cfg = await getSettings();
+    if (!cfg.apiBase || !(cfg.apiKey?.trim() || isLocal(cfg)) || !cfg.model) return;
+    const {words={}}=await chrome.storage.local.get('words');
+    const missing=unique.filter(k=>Object.hasOwn(words,k)&&!validQuiz(words[k])).slice(0,100);
+    for (let i = 0; i < missing.length; i += QUIZ_BATCH) {
+      if (signal.aborted || (await chrome.storage.local.get('reviewChoiceMode')).reviewChoiceMode === false) break;
+      await generateQuizBatch(cfg, missing.slice(i, i + QUIZ_BATCH), signal).catch(() => {}); // 无有效选项时保留回忆模式
+    }
+  });
+  quizQueue = run.catch(() => {});
+  return run;
+}
+
 // ---------- 生词本（串行写入，避免多个标签页互相覆盖） ----------
 let queue = Promise.resolve();
 function mutateWords(fn) {
   const run = queue.then(async () => {
-    const { words = {}, reviewLog = {} } = await chrome.storage.local.get(['words', 'reviewLog']);
-    const log = fn(words, reviewLog); // 返回新的复习记录时一起保存
-    await chrome.storage.local.set({ words, ...(log && { reviewLog: log }) });
+    const { words = {}, reviewLog = {}, studyToday } = await chrome.storage.local.get(['words', 'reviewLog','studyToday']);
+    const update = {};
+    const log = fn(words, reviewLog, update, studyToday);
+    fill(words);
+    await chrome.storage.local.set({ words, ...(log && { reviewLog: log }), ...update });
   });
   queue = run.catch(() => {});
   return run;
 }
 
+// 在扩展首次启动时本地补齐；不触发网络请求，也不改复习开关。
+if (chrome.runtime.id) {
+  queue = queue.then(async()=>{
+    const {words={}}=await chrome.storage.local.get('words');
+    const added=fill(words);
+    if(added)await chrome.storage.local.set({words});
+  }).catch(()=>console.warn('离线补题未完成，请重载扩展'));
+}
+
 // ---------- 同步到 Obsidian ----------
-// 没写成功的词记在 obsPending 里，下次同步时补写
+// 生词全部写进「单词本.md」这一个笔记；没写成功时把待补写的词记在 obsPending 里，下次同步重写
 let obsQueue = Promise.resolve();
 function syncObsidian(keys = []) {
   const run = obsQueue.then(async () => {
@@ -381,11 +460,8 @@ function syncObsidian(keys = []) {
     const pending = new Set([...obsPending, ...keys].filter((k) => Object.hasOwn(words, k)));
     const total = pending.size;
     try {
-      for (const key of [...pending]) {
-        await writeNote(cfg, key, words[key]);
-        pending.delete(key);
-      }
       await writeIndex(cfg, words);
+      pending.clear();
     } finally {
       await chrome.storage.local.set({ obsPending: [...pending] });
     }
@@ -448,10 +524,28 @@ function syncChats(all = false) {
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   if (reason !== 'update') return;
   const { settings } = await chrome.storage.local.get('settings');
-  if (settings?.engine === 'bili') await chrome.storage.local.set({ settings: { ...settings, engine: 'dict' } });
+  if (!settings) return;
+  const folder = obsidianFolder(settings.obsidianFolder);
+  if (settings.engine === 'bili' || (settings.obsidianFolder !== undefined && folder !== settings.obsidianFolder)) {
+    await chrome.storage.local.set({ settings: { ...settings, obsidianFolder: folder, ...(settings.engine === 'bili' && { engine: 'dict' }) } });
+  }
 });
 
+async function wordContext({key,context,scene=false,zh}) {
+  const {words={}}=await chrome.storage.local.get('words');
+  const w=Object.hasOwn(words,key) && words[key];
+  if(!w || (w.context||'')!==(context||'')) throw new Error('原句已变更，请重新打开词卡');
+  const cfg=await getSettings();
+  if(!cfg.model || !cfg.apiBase || !(cfg.apiKey || isLocal(cfg))) throw new Error('请先配置设置 05 的 AI 解释接口');
+  const input={word:w.text||key,sentence:w.context||'',gloss:w.context?undefined:w.translation};
+  if(scene && zh) input.translation=`${zh.before}【${zh.focus}】${zh.after}`;
+  if(w.ai?.answer && (w.ai.context??w.context)===w.context) input.explanation=String(w.ai.answer).slice(0,1200);
+  const raw=await chat(cfg,scene?sceneTask:translationTask,JSON.stringify(input));
+  return parseContext(raw,scene);
+}
+
 const handlers = {
+  wordContext,
   translate: (m) => translate(m.text, m.engine),
   explain: (m) => explain(m.text, m.context),
   stashChat: (m) => stashChat(m.chat),
@@ -460,21 +554,27 @@ const handlers = {
     await syncChats().catch((e) => console.warn(e.message));
   },
   speak: (m) => speak(m.text, m.voice),
-  save: (m) => thenSync(mutateWords((w) => {
-    const old = w[m.key];
-    w[m.key] = { ...m.entry, status: 'learning', addedAt: old?.addedAt || Date.now(), ...(old?.stats && { stats: old.stats }) };
-  }), m.key),
+  save: async (m) => {
+    await thenSync(mutateWords((w) => {
+      if (Object.hasOwn(w, m.key)) return;
+      Object.defineProperty(w, m.key, {value:{ ...m.entry, status:'learning', addedAt:Date.now() }, enumerable:true, configurable:true, writable:true});
+    }), m.key);
+  },
+  prepareQuizzes: (m) => prepareQuizzes(Array.isArray(m.keys) ? m.keys : []),
   setStatus: (m) => thenSync(mutateWords((w) => {
     if (!w[m.key]) return;
     w[m.key].status = m.status;
     if (m.status === 'learning') delete w[m.key].srs;
   }), m.key),
   setAi: (m) => thenSync(mutateWords((w) => { if (w[m.key]) w[m.key].ai = m.ai; }), m.key),
-  grade: (m) => thenSync(mutateWords((w, log) => {
+  grade: (m) => thenSync(mutateWords((w, log, update, previous) => {
     if (!w[m.key]) return undefined;
     if (!m.practice) Object.assign(w[m.key], grade(w[m.key], m.result)); // 提前练习只记次数，不改复习计划
     w[m.key].stats = addResult(w[m.key].stats, m.result);
-    return logReview(log, m.result);
+    const now = Date.now(), date = dayKey(now);
+    const today = previous?.date === date ? previous : {keys:[],count:0};
+    update.studyToday = {date, keys:[...new Set([...today.keys,m.key])],count:today.count+1};
+    return logReview(log, m.result, now);
   }), m.key),
   testObsidian: async (m) => testObsidian({ ...DEFAULTS, ...m.config }),
   syncObsidian: async () => {
@@ -484,14 +584,17 @@ const handlers = {
     await syncChats(true);
     return total;
   },
-  importWords: (m) => thenSync(mutateWords((w, log) => {
-    // 只补充本机没有的词，不覆盖现有进度
-    for (const [k, v] of Object.entries(m.words)) if (!Object.hasOwn(w, k)) w[k] = v;
-    return m.reviewLog && mergeLog(log, m.reviewLog);
-  })),
+  importWords: async (m) => {
+    await thenSync(mutateWords((w, log) => {
+      // 只补充本机没有的词，不覆盖现有进度
+      for (const [k, v] of Object.entries(m.words)) if (!Object.hasOwn(w, k)) w[k] = v;
+      return m.reviewLog && mergeLog(log, m.reviewLog);
+    }));
+  },
   remove: (m) => thenSync(mutateWords((w) => { delete w[m.key]; }), m.key),
   testApi: async (m) => chat({ ...DEFAULTS, ...m.config }, '只回复：连接成功', '测试'),
 };
+
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   const handler = handlers[msg.type];
@@ -502,3 +605,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   );
   return true;
 });
+// Native messaging 只开放明确的生词操作，不复用通用消息路由。
+if (chrome.runtime.connectNative) Object.assign(handlers,connectBook(async (key, entry) => {
+  let added = false;
+  await mutateWords(words => {
+    if (Object.hasOwn(words,key)) return;
+    Object.defineProperty(words,key,{value:{...entry,status:'learning',addedAt:Date.now()},enumerable:true,writable:true,configurable:true});
+    added = true;
+  });
+  if (added) syncObsidian([key]).catch(e=>console.warn(e.message));
+  return {added,word:key};
+}));

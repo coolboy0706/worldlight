@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
   "name": "worldlight 划词高亮",
-  "version": "0.11.0",
-  "description": "单击或划选即翻译，收藏的生词在网页上自动高亮。",
+  "version": "0.17.1",
+  "description": "划选文字后显示翻译工具栏，收藏的生词在网页上自动高亮。",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
     "offscreen",
     "activeTab",
     "declarativeNetRequestWithHostAccess",
+    "nativeMessaging",
     "unlimitedStorage"
   ],
   "host_permissions": [

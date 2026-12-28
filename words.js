@@ -1,5 +1,8 @@
+import { sentenceTranslation } from './context.js';
+import { storyId, generateStory } from './story.js';
 import { dayKey, dueAt, isDue, parseBackup, parseBackupLog, parseCsv, tally, toCsv, total } from './srs.js';
 
+import { levelOf } from './levels.js';
 const $ = (id) => document.getElementById(id);
 let words = {};
 let filter = 'learning';
@@ -122,13 +125,29 @@ function card(key, w) {
   const foot = el('div', 'word-foot');
   foot.append(statusTag(w));
   const meta = el('span', 'word-meta');
-  if (w.ai && typeof w.ai.answer === 'string') meta.append(el('span', 'word-ai', 'AI'));
+  const {level,estimated} = levelOf(w.text || key);
+  const badge = el('span','word-level',level);
+  badge.dataset.band = level[0];
+  badge.title = `词汇难度 ${level} · ${estimated ? '学习参考估级' : '词表参考'}`;
+  badge.setAttribute('aria-label',badge.title);
+  meta.append(badge);
   const reviews = total(tally(w.stats));
   if (reviews) meta.append(el('span', '', `复习 ${reviews} 次`));
   if (w.addedAt) meta.append(el('span', '', new Date(w.addedAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })));
   foot.append(meta);
 
-  item.append(open, sound, el('strong', 'word-title', w.text || key));
+  const title = el('strong', 'word-title');
+  title.append(el('span', '', w.text || key));
+  open.title = w.text || key;
+  const src = storySource(key,w);
+  if (src) {
+    const art = el('img', 'card-story');
+    art.alt = '';
+    art.draggable = false;
+    art.src = src;
+    item.append(art);
+  }
+  item.append(open, sound, title);
   const phonetic = phoneticOf(w);
   if (phonetic) item.append(el('span', 'word-phonetic', phonetic));
   item.append(el('p', 'word-translation', w.translation || '暂无释义'));
@@ -137,13 +156,70 @@ function card(key, w) {
   return item;
 }
 
+const stories = new Map([
+  ['serendipity', '读者翻旧书，意外发现夹着的藏宝图'],
+  ['flooded', '游戏手柄和应用图标多到把人淹没'],
+  ['censorship', '审查员把文字涂黑，旁边的人惊讶地捂住嘴'],
+  ['tease', '故事讲到一半，听众急着追问下文'],
+  ['resistance', '双臂交叉，拒绝对方递来的文件'],
+  ['monopoly', '大公司门前排长队，小店无人光顾'],
+]);
+
+const pictures = new Map();
+const pendingStories = new Set();
+const storyErrors = new Map();
+function storySource(key,w) {
+  const name = key.toLowerCase();
+  return pictures.get(storyId(key,w)) || (stories.has(name) ? `stories/${name}.webp` : '');
+}
+function addStory(hero, key) {
+  const src = storySource(key,words[key]);
+  if (!src) return;
+  const description = src.startsWith('data:') ? `${key} 的关联图` : stories.get(key.toLowerCase());
+  const image = el('img');
+  image.alt = description;
+  image.src = src;
+  const art = button('', () => {
+    const zoom = el('dialog', 'story-zoom');
+    zoom.setAttribute('aria-label', description + '，点击或按 Esc 关闭');
+    zoom.append(image.cloneNode());
+    zoom.onclick = () => zoom.close();
+    zoom.onclose = () => zoom.remove();
+    document.body.append(zoom);
+    zoom.showModal();
+  });
+  art.className = 'story-art';
+  art.setAttribute('aria-label', '放大插画：' + description);
+  art.append(image);
+  hero.classList.add('with-story');
+  hero.append(art);
+}
+
+function translationRow(key,w) {
+  const row=el('p','detail-context sentence-zh');
+  row.setAttribute('aria-live','polite');
+  async function load() {
+    row.replaceChildren('正在翻译原句…');
+    try {
+      const {before,focus,after}=await sentenceTranslation(key,w);
+      row.replaceChildren(before,el('mark','',focus),after);
+    } catch (e) {
+      row.replaceChildren('译文：'+e.message+' ',button('重试',load));
+      if(e.message.includes('设置')) row.append(settingsLink());
+    }
+  }
+  load();
+  return row;
+}
+
 function fillDetail() {
   const key = openKey;
   const w = words[key];
   const close = button('×', () => dialog.close());
   close.className = 'detail-close';
   close.setAttribute('aria-label', '关闭');
-  view ||= { dict: dictSection(w.text || key), ai: aiSection(key, w) };
+  if (view && (view.key!==key || view.context!==w.context)) { view.ai.stop(); view=null; }
+  view ||= { key, context:w.context, dict:dictSection(w.text || key), ai:aiSection(key,w), zh:w.context ? translationRow(key,w) : null };
   const head = el('div', 'detail-head');
   head.append(el('h2', '', w.text || key), statusTag(w));
   const body = el('div', 'detail-body');
@@ -157,9 +233,35 @@ function fillDetail() {
   const listen = el('div', 'detail-listen');
   listen.append(button('🔊 读单词', () => speak(w.text || key)));
   if (w.context) listen.append(button('读整句', () => speak(w.context)));
+  const id = storyId(key,w);
+  const busy = pendingStories.has(id);
+  const make = button(busy ? '生成中…' : '生成关联图', async () => {
+    if (pendingStories.has(id)) return;
+    pendingStories.add(id);
+    storyErrors.delete(id);
+    fillDetail();
+    try {
+      pictures.set(id, await generateStory(key,w));
+    } catch (error) { storyErrors.set(id,error.message); }
+    finally { pendingStories.delete(id); render(); }
+  });
+  make.className = 'make-story';
+  make.disabled = busy;
+  make.title = '先由 AI 解释接口结合原句构思，再将场景描述交给生图接口。成功后替换旧图，可能产生费用';
+  listen.append(make);
   hero.append(listen);
+  if (busy || storyErrors.has(id)) {
+    const note = el('p',busy ? 'hint' : 'detail-error',busy ? '可关闭词卡，请保留生词本页面' : storyErrors.get(id));
+    note.setAttribute('role','status');
+    if (!busy) {
+      const link = el('a','detail-link','生图设置');
+      link.href = 'options.html#storySettings'; link.target = '_blank'; note.append(link);
+    }
+    hero.append(note);
+  }
+  addStory(hero, key);
 
-  if (w.context) body.append(el('div', 'detail-label', '原句'), sentence(w));
+  if (w.context) body.append(el('div', 'detail-label', '原句'), sentence(w), view.zh);
   body.append(view.ai.box);
   if (view.dict) body.append(view.dict);
   const t = tally(w.stats);
@@ -215,6 +317,53 @@ dialog.onclose = () => {
   item?.querySelector('.word-open').focus({ preventScroll: true });
 };
 
+function renderWordWall(all) {
+  const wall = $('wordWall');
+  const items = all.slice().sort((a, b) => (Number(b[1].addedAt) || 0) - (Number(a[1].addedAt) || 0)).slice(0, 48);
+  const signature = JSON.stringify(items.map(([key, w]) => [key, w.text, w.translation]));
+  if (wall.dataset.signature === signature) return;
+  wall.dataset.signature = signature;
+  wall.hidden = items.length === 0;
+  wall.replaceChildren();
+  for (let col = 0; col < Math.min(4, items.length); col++) {
+    const column = el('div', `word-wall-column word-wall-column-${col + 1}`);
+    const track = el('div', 'word-wall-track');
+    const sourceLane = items.filter((_, i) => i % 4 === col);
+    const lane = Array.from({ length: Math.max(14, sourceLane.length) }, (_, i) => sourceLane[i % sourceLane.length]);
+    for (let cycle = 0; cycle < 2; cycle++) {
+      const group = el('div', 'word-wall-cycle');
+      group.setAttribute('aria-hidden', 'true');
+      for (const [key, w] of lane) {
+        const pair = el('div', 'word-wall-pair');
+        pair.append(el('b', '', w.text || key), el('span', '', w.translation || '暂无释义'));
+        group.append(pair);
+      }
+      track.append(group);
+    }
+    column.append(track);
+    wall.append(column);
+  }
+}
+
+// 用皮肤原始字号测量实际字宽；同批读写，卡片变宽时可恢复原字号。
+function fitTitles(titles) {
+  const spans = Array.from(titles, t => t.firstElementChild);
+  for (const s of spans) { s.style.fontSize = ''; s.style.transform = ''; }
+  const sizes = spans.map(s => {
+    const width = s.parentElement.clientWidth - 2;
+    if (width <= 0 || s.offsetWidth <= width) return null;
+    return {width, size: Math.max(11, Math.floor(parseFloat(getComputedStyle(s).fontSize)*width/s.offsetWidth*10)/10)};
+  });
+  sizes.forEach((m,i)=>{if(m) spans[i].style.fontSize = `${m.size}px`;});
+  // 超长短语在浏览器限制最小字号时仍完整显示，详情和悬停保留原文。
+  const scales = sizes.map((m,i)=>m && m.width/spans[i].offsetWidth);
+  scales.forEach((scale,i)=>{if(scale && scale<1) spans[i].style.transform=`scale(${scale})`;});
+}
+const titleObserver = new ResizeObserver(entries=>fitTitles(entries.map(e=>e.target).filter(t=>t.isConnected)));
+const refit = () => fitTitles($('list').querySelectorAll('.word-title'));
+new MutationObserver(refit).observe(document.documentElement,{attributes:true,attributeFilter:['data-skin']});
+document.fonts.addEventListener('loadingdone',refit);
+
 function render() {
   const q = $('search').value.trim().toLowerCase();
   const all = Object.entries(words).filter(([, w]) => w && typeof w === 'object');
@@ -231,8 +380,11 @@ function render() {
     .sort((a, b) => (Number(b[1].addedAt) || 0) - (Number(a[1].addedAt) || 0));
 
   $('count').textContent = items.length === all.length ? `共 ${all.length} 个单词` : `显示 ${items.length} 个 · 共 ${all.length} 个`;
+  renderWordWall(all);
+  titleObserver.disconnect();
   $('list').replaceChildren(...items.map(([key, w]) => card(key, w)));
-  if (!items.length) $('list').append(el('p', 'word-empty', all.length ? '没有符合条件的单词。' : '这里还没有单词。打开英文网页，单击单词后点星标即可收藏。'));
+  for(const title of $('list').querySelectorAll('.word-title')) titleObserver.observe(title);
+  if (!items.length) $('list').append(el('p', 'word-empty', all.length ? '没有符合条件的单词。' : '这里还没有单词。打开英文网页，划选单词，点翻译后再点星标即可收藏。'));
   if (openKey !== null) {
     if (words[openKey]) fillDetail();
     else dialog.close();
@@ -262,7 +414,7 @@ document.addEventListener('keydown', (e) => {
 $('exportJson').onclick = async () => {
   menu(false);
   const { reviewLog = {} } = await chrome.storage.local.get('reviewLog');
-  download(JSON.stringify({ app: 'wordlight', words, reviewLog }), 'application/json', fileName('json'));
+  download(JSON.stringify({ app: 'worldlight', words, reviewLog }), 'application/json', fileName('json'));
 };
 $('exportCsv').onclick = () => {
   menu(false);
@@ -296,5 +448,38 @@ for (const b of $('filter').children) {
   };
 }
 $('search').oninput = render;
-chrome.storage.onChanged.addListener((c) => { if (c.words) { words = c.words.newValue || {}; render(); } });
-chrome.storage.local.get('words').then((d) => { words = d.words || {}; render(); });
+// 只加载新词条的缓存；复习、搜索和 AI 解释更新不重新读取整本图片。
+const loadedStories = new Set();
+async function loadWords(next) {
+  words = next;
+  const ids = Object.entries(next).filter(([,w])=>w).map(([k,w])=>storyId(k,w)).filter(id=>!loadedStories.has(id));
+  render();
+  if (!ids.length) return;
+  const cached = await chrome.storage.local.get(ids);
+  if (words !== next) return;
+  for (const id of ids) {
+    if (!loadedStories.has(id) && cached[id]?.startsWith?.('data:image/webp;base64,')) pictures.set(id,cached[id]);
+    loadedStories.add(id);
+  }
+  if (Object.keys(cached).length) render();
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  let changed=false;
+  for (const [id,change] of Object.entries(changes)) {
+    if (!id.startsWith('story:')) continue;
+    if (change.newValue?.startsWith?.('data:image/webp;base64,')) {
+      pictures.set(id,change.newValue);
+      loadedStories.add(id);
+    } else pictures.delete(id);
+    changed=true;
+  }
+  if (changes.words) {
+    const next = changes.words.newValue || {};
+    const removed = Object.entries(changes.words.oldValue || {}).filter(([key,w])=>w && (!next[key] || storyId(key,w)!==storyId(key,next[key]))).map(([key,w])=>storyId(key,w));
+    for (const id of removed) { pictures.delete(id); loadedStories.delete(id); storyErrors.delete(id); }
+    if (removed.length) chrome.storage.local.remove(removed);
+    loadWords(next);
+  } else if (changed) render();
+});
+chrome.storage.local.get('words').then(d=>loadWords(d.words || {}));

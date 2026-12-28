@@ -1,14 +1,19 @@
 (() => {
   const lang = WL_LANGS.en;
-  const DEFAULTS = { enabled: true, trigger: 'click', confirm: 'button', highlightStyle: 'underline', color: 'amber', disabledSites: [] };
-  const NO_CLICK = 'a,button,input,textarea,select,option,label,summary,code,pre,video,audio,canvas,[contenteditable]:not([contenteditable="false"]),[role="button"],[role="link"],[role="menuitem"],[role="tab"],[role="textbox"],[onclick]';
+  const DEFAULTS = { enabled: true, highlightStyle: 'underline', color: 'amber', disabledSites: [] };
   const NO_SCAN = 'script,style,noscript,textarea,input,select,[contenteditable]:not([contenteditable="false"])';
 
   let settings = DEFAULTS;
   let words = {};
-  let host, card, seq = 0, mode = null, currentKey = null;
-  let clickTimer, hoverTimer, leaveTimer, scanTimer;
-  let hoverRanges = [];
+  let host, card, seq = 0, toolbarRange = null;
+  let selectionStart = null;
+  let scanTimer, clickTimer;
+  let highlighted = []; // 页面上画了高亮的位置，单击时用来找词
+  let highlightPatternKey = '';
+  let highlightPattern = null;
+
+  // 链接、按钮这些本来就能点的地方，单击留给网页自己处理
+  const NO_CLICK = 'a,button,input,textarea,select,option,label,summary,video,audio,canvas,[contenteditable]:not([contenteditable="false"]),[role="button"],[role="link"],[role="menuitem"],[role="tab"],[onclick]';
 
   const active = () => settings.enabled && !settings.disabledSites.includes(location.hostname);
 
@@ -44,32 +49,36 @@
   }
 
   // ---------- 取词 ----------
-  function wordAt(x, y) {
-    const caret = document.caretRangeFromPoint?.(x, y);
-    const node = caret?.startContainer;
-    if (!node || node.nodeType !== Node.TEXT_NODE) return null;
-    for (const m of node.data.matchAll(lang.wordPattern())) {
-      const end = m.index + m[0].length;
-      if (caret.startOffset < m.index || caret.startOffset > end) continue;
-      const range = document.createRange();
-      range.setStart(node, m.index);
-      range.setEnd(node, end);
-      const hit = [...range.getClientRects()].some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
-      return hit ? { text: m[0], range } : null;
-    }
-    return null;
-  }
-
   function sentenceOf(range) {
     const el = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
-    const block = el?.closest('p,li,td,th,h1,h2,h3,h4,h5,h6,blockquote,figcaption,div') || el;
-    if (!block) return '';
-    const before = document.createRange();
-    before.selectNodeContents(block);
-    before.setEnd(range.startContainer, range.startOffset);
-    const offset = before.toString().length;
-    for (const s of new Intl.Segmenter('en', { granularity: 'sentence' }).segment(block.textContent)) {
-      if (offset < s.index + s.segment.length) return s.segment.replace(/\s+/g, ' ').trim().slice(0, 400);
+    if (!el) return '';
+
+    // 优先使用真实段落，避免最近的布局 div 把旁边的工具栏也一起当成正文。
+    const semanticBlock = el.closest('p,li,td,th,h1,h2,h3,h4,h5,h6,blockquote,figcaption');
+    const block = semanticBlock || el.closest('div') || el;
+    const skipText = [
+      'script', 'style', 'noscript', 'button', ...(!semanticBlock ? ['a'] : []),
+      'input', 'textarea', 'select', 'option', 'label', 'summary',
+      '[role="button"]', '[role="link"]', '[role="menuitem"]', '[role="tab"]',
+      '[aria-hidden="true"]', '[hidden]', '[contenteditable]:not([contenteditable="false"])',
+    ].join(',');
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        return node.parentElement?.closest(skipText) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    let text = '';
+    let offset = -1;
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (node === range.startContainer) offset = text.length + range.startOffset;
+      text += node.data;
+    }
+    if (offset < 0 || !text.trim()) return '';
+    for (const s of new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)) {
+      if (offset >= s.index && offset < s.index + s.segment.length) {
+        return s.segment.replace(/\s+/g, ' ').trim().slice(0, 400);
+      }
     }
     return '';
   }
@@ -92,8 +101,8 @@
     .card::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--sub) 58%, transparent); background-clip: padding-box; }
     @media (prefers-color-scheme: dark) { .card { --bg:#1f2023; --fg:#ececee; --sub:#9ca3af; --line:#35363b; --accent:#a5b4fc; --hover:#2b2c31; } }
     .head { display: flex; align-items: flex-start; gap: 8px; position: sticky; top: -12px; z-index: 1; margin: -12px -14px 0; padding: 12px 14px 4px; background: var(--bg); }
-    .title { flex: 1; font-weight: 600; font-size: 17px; word-break: break-word; }
-    .title.long { font-size: 13px; font-weight: 400; color: var(--sub); }
+    .title { flex: 1; font-weight: 600; font-size: 18px; word-break: break-word; }
+    .title.long { font-size: 14px; font-weight: 400; color: var(--sub); }
     .tools { display: flex; gap: 2px; }
     .card.wide { width: 460px; }
     button { all: unset; cursor: pointer; border-radius: 6px; color: var(--sub); }
@@ -103,39 +112,39 @@
     .icon.on { color: #f59e0b; }
     svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .icon.on svg { fill: currentColor; }
-    .phonetic { color: var(--sub); font-size: 12px; }
-    .trans { margin-top: 4px; font-size: 15px; white-space: pre-wrap; }
-    .dict { margin-top: 4px; color: var(--sub); font-size: 12px; white-space: pre-wrap; }
+    .phonetic { color: var(--sub); font-size: 13px; }
+    .trans { margin-top: 4px; font-size: 16px; white-space: pre-wrap; }
+    .dict { margin-top: 4px; color: var(--sub); font-size: 13px; white-space: pre-wrap; }
     .tabs { display: flex; gap: 4px; margin: 6px 0 4px; }
-    .tab { padding: 0 9px; font-size: 12px; line-height: 22px; border: 1px solid var(--line); }
+    .tab { padding: 0 9px; font-size: 13px; line-height: 22px; border: 1px solid var(--line); }
     .tab[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
-    .explain { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); white-space: pre-wrap; font-size: 13px; }
-    .section { margin-top: 8px; color: var(--accent); font-weight: 600; font-size: 12px; }
-    .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 12px; color: var(--sub); }
+    .explain { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); white-space: pre-wrap; font-size: 14px; }
+    .section { margin-top: 8px; color: var(--accent); font-weight: 600; font-size: 13px; }
+    .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 13px; color: var(--sub); }
     .link { padding: 2px 8px; color: var(--accent); }
     .link:hover { color: var(--accent); }
     .link:disabled { opacity: .58; cursor: wait; }
-    .error { color: #dc2626; font-size: 13px; }
-    .md { font-size: 13px; overflow-wrap: anywhere; }
+    .error { color: #dc2626; font-size: 14px; }
+    .md { font-size: 14px; overflow-wrap: anywhere; }
     .md p { margin: 6px 0; white-space: pre-wrap; }
-    .md h4 { margin: 10px 0 4px; font-size: 14px; }
+    .md h4 { margin: 10px 0 4px; font-size: 15px; }
     .md .li { display: flex; gap: 6px; margin: 3px 0; }
     .md .li.sub { margin-left: 18px; }
     .md .dot { flex: none; color: var(--sub); }
-    .md code { padding: 0 4px; border-radius: 4px; background: var(--hover); font-size: 12px; }
-    .md pre { margin: 6px 0; padding: 8px; border-radius: 8px; background: var(--hover); font-size: 12px; white-space: pre-wrap; }
+    .md code { padding: 0 4px; border-radius: 4px; background: var(--hover); font-size: 13px; }
+    .md pre { margin: 6px 0; padding: 8px; border-radius: 8px; background: var(--hover); font-size: 13px; white-space: pre-wrap; }
     .card.ask { position: fixed; right: 16px; bottom: 16px; width: 400px; height: min(540px, calc(100vh - 32px)); max-height: none; overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
     .ask .head { position: static; margin: 0; padding: 0; align-items: center; }
-    .ask .title { font-size: 15px; }
-    .quote { flex: none; max-height: 66px; overflow: auto; padding: 4px 10px; border-left: 3px solid var(--accent); border-radius: 4px; background: var(--hover); color: var(--sub); font-size: 12px; }
+    .ask .title { font-size: 16px; }
+    .quote { flex: none; max-height: 66px; overflow: auto; padding: 4px 10px; border-left: 3px solid var(--accent); border-radius: 4px; background: var(--hover); color: var(--sub); font-size: 13px; }
     .chat { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-    .q { width: fit-content; max-width: 85%; margin: 8px 0 6px auto; padding: 6px 10px; border-radius: 12px 12px 4px 12px; background: var(--accent); color: var(--bg); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .q { width: fit-content; max-width: 85%; margin: 8px 0 6px auto; padding: 6px 10px; border-radius: 12px 12px 4px 12px; background: var(--accent); color: var(--bg); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
     .compose { flex: none; display: flex; align-items: flex-end; gap: 6px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; }
     .compose:focus-within { border-color: var(--accent); }
     textarea { flex: 1; resize: none; border: 0; outline: 0; margin: 0; padding: 3px 4px; max-height: 96px; background: transparent; color: var(--fg); font: inherit; }
-    .send { padding: 3px 12px; background: var(--accent); color: var(--bg); font-size: 13px; }
+    .send { padding: 3px 12px; background: var(--accent); color: var(--bg); font-size: 14px; }
     .send:hover { background: var(--accent); color: var(--bg); opacity: .9; }
-    .note { flex: none; color: var(--sub); font-size: 11px; }
+    .note { flex: none; color: var(--sub); font-size: 12px; }
   `;
 
   const ICONS = {
@@ -160,22 +169,16 @@
     return b;
   }
 
-  function keepOpen() {
-    clearTimeout(hoverTimer);
-    clearTimeout(leaveTimer);
-  }
-
   // 当前卡片上正在进行的请求
   let stopTranslate = () => {};
   let stopExplain = () => {};
 
   function close() {
-    keepOpen();
     stopTranslate();
     stopExplain();
     stopTranslate = stopExplain = () => {};
     seq++;
-    mode = currentKey = null;
+    toolbarRange = null;
     host?.remove();
     host = card = null;
   }
@@ -198,7 +201,7 @@
     card.style.top = `${top + scrollY}px`;
   }
 
-  function open(text, range, how, action) {
+  function open(text, range, action) {
     close();
     const id = ++seq;
     const key = lang.normalize(text);
@@ -207,10 +210,8 @@
     const saved = words[key];
     const preferred = !settings.engine || settings.engine === 'bili' ? 'dict' : settings.engine;
     let result = saved && action !== 'dict' ? { translation: saved.translation, phonetic: saved.phonetic || '', dict: [], source: '生词本' } : null;
-    mode = how;
-    currentKey = key;
 
-    host = document.createElement('wordlight-card');
+    host = document.createElement('worldlight-card');
     host.style.cssText = 'position:absolute;top:0;left:0;z-index:2147483647;';
     const root = host.attachShadow({ mode: 'open' });
     root.append(el('style', '', CSS_TEXT), el('style', '', WL_skinCss(settings.skin, 'shadow')));
@@ -308,7 +309,7 @@
     });
     foot.append(source, ai);
 
-    // 切换翻译引擎（用按钮而不是下拉框，避免悬停卡片因鼠标移出而关闭）
+    // 切换翻译引擎
     const engineButtons = [...(settings.hasDict ? [['dict', '词典']] : []), ['ms', '微软'], ['google', 'Google'], ['ai', 'AI']].map(([engine, label]) => {
       const b = el('button', 'tab', label);
       b.addEventListener('click', () => translateWith(engine));
@@ -365,9 +366,6 @@
     card.append(head, tabs, body, extra, foot);
     root.append(card);
     document.documentElement.append(host);
-    card.addEventListener('mouseenter', keepOpen);
-    card.addEventListener('mousemove', keepOpen);
-    card.addEventListener('mouseleave', () => { if (mode === 'hover') leaveTimer = setTimeout(close, 300); });
 
     const render = (reposition = true) => {
       body.replaceChildren();
@@ -376,7 +374,7 @@
       if (result.html) {
         body.append(WL_dictView(result.html, result.css, {
           speak: (voice, word) => send({ type: 'speak', text: word || text, voice }).catch((e) => fail(extra, e)),
-          open: (word) => open(word, range, 'pinned', 'dict'),
+          open: (word) => open(word, range, 'dict'),
         }));
       } else body.append(el('div', 'trans', result.translation));
       if (result.dict.length) body.append(el('div', 'dict', result.dict.join('\n')));
@@ -397,10 +395,11 @@
   async function highlight(text, range) {
     const key = lang.normalize(text);
     const context = redact(sentenceOf(range));
+    if (Object.hasOwn(words,key)) { getSelection().removeAllRanges(); return; }
     const result = await send({ type: 'translate', text });
     const entry = { text, translation: brief(result.short || result.translation), phonetic: result.phonetic, context, url: location.href };
     await send({ type: 'save', key, entry });
-    words[key] = { ...entry, status: 'learning' };
+    words = (await chrome.storage.local.get('words')).words || {};
     getSelection().removeAllRanges();
     scheduleScan();
   }
@@ -424,7 +423,7 @@
     let stop = null;
     let pending = null; // 正在回答中的一轮
 
-    const node = document.createElement('wordlight-card');
+    const node = document.createElement('worldlight-card');
     node.style.cssText = 'position:fixed;top:0;left:0;z-index:2147483647;';
     const root = node.attachShadow({ mode: 'open' });
     root.append(el('style', '', CSS_TEXT), el('style', '', WL_skinCss(settings.skin, 'shadow')));
@@ -441,7 +440,7 @@
     const button = el('button', 'send', '发送');
     form.append(input, button);
     const note = el('div', 'note', settings.obsidianOn
-      ? '关闭后自动存入 Obsidian「英语学习知识库」'
+      ? '关闭后自动存入 Obsidian 同步目录下的「对话」'
       : 'Obsidian 同步未开启，对话暂时只存在浏览器里');
     panel.append(head, el('div', 'quote', chat.quote), log, form, note);
     root.append(panel);
@@ -519,13 +518,11 @@
   }
 
   // 先只显示一个小工具条，点了才把内容发出去
-  function offer(text, range, clicked) {
+  function offer(text, range) {
     if (redact(text) !== text) return close();
-    // 单击生词本里的词直接读本机缓存；划选时仍显示工具条，方便提问
-    if (settings.confirm === 'auto' || (clicked && words[lang.normalize(text)])) return open(text, range, 'pinned');
     close();
-    mode = 'pinned';
-    host = document.createElement('wordlight-card');
+    toolbarRange = range;
+    host = document.createElement('worldlight-card');
     host.style.cssText = 'position:absolute;top:0;left:0;z-index:2147483647;';
     const root = host.attachShadow({ mode: 'open' });
     root.append(el('style', '', `
@@ -544,7 +541,7 @@
       return b;
     };
     bar.addEventListener('mousedown', (e) => e.preventDefault()); // 保留选区
-    add('翻译', () => open(text, range, 'pinned', 'translate'));
+    add('翻译', () => open(text, range, 'translate'));
     add('提问', () => openAsk(text, range));
     // 整句不适合做生词，只给短内容高亮
     if (text.length <= 60) {
@@ -574,60 +571,59 @@
     return (!!host && path.includes(host)) || (!!asking && path.includes(asking.node));
   };
 
-  function clickable(target) {
-    if (!(target instanceof Element)) return true;
-    return !!target.closest(NO_CLICK) || getComputedStyle(target).cursor === 'pointer';
-  }
-
   document.addEventListener('mousedown', (e) => {
+    selectionStart = null;
     clearTimeout(clickTimer);
-    if (host && !inCard(e)) close();
+    if (!e.isTrusted || inCard(e)) return;
+    if (host) close();
+    if (e.button === 0 && active() && !(e.target instanceof Element && e.target.closest(NO_SCAN))) {
+      selectionStart = { x: e.clientX, y: e.clientY };
+    }
   }, true);
 
-  // 划选短语或词
+  // 拖选文本或双击选中单词
   document.addEventListener('mouseup', (e) => {
-    if (e.button !== 0 || inCard(e) || !active()) return;
+    if (!e.isTrusted || e.button !== 0) return;
+    const start = selectionStart;
+    selectionStart = null;
+    if (!start || (e.detail < 2 && e.clientX === start.x && e.clientY === start.y) || inCard(e) || !active()) return;
     if (e.target instanceof Element && e.target.closest(NO_SCAN)) return;
     setTimeout(() => {
       const sel = getSelection();
-      if (!sel.rangeCount || sel.isCollapsed) return;
+      if (!active() || !sel?.rangeCount || sel.isCollapsed) return;
+      const range = sel.getRangeAt(0);
+      if (![...range.getClientRects()].some((r) => r.width > 0 && r.height > 0)) return;
       const text = sel.toString().replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
       if (!text || text.length > 1500 || !lang.isTarget(text)) return;
-      clearTimeout(clickTimer);
-      offer(text, sel.getRangeAt(0).cloneRange());
+      offer(text, range.cloneRange());
     }, 10);
   }, true);
 
-  // 单击 / Alt+单击
+  // 单击高亮的生词：只显示本机存的释义，不发任何请求
   document.addEventListener('click', (e) => {
-    if (e.button !== 0 || inCard(e) || !active() || settings.trigger === 'dblclick') return;
-    if (settings.trigger === 'alt' && !e.altKey) return;
-    if (settings.trigger === 'click' && (e.ctrlKey || e.metaKey || e.shiftKey)) return;
-    if (e.detail > 1 || !getSelection().isCollapsed || clickable(e.target)) return;
+    if (!e.isTrusted || e.button !== 0 || e.detail !== 1 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const target = e.target;
+    if (inCard(e) || !active() || !(target instanceof Element) || !getSelection().isCollapsed) return;
+    if (target.closest(NO_CLICK) || getComputedStyle(target).cursor === 'pointer') return;
     const { clientX: x, clientY: y } = e;
+    const hit = highlighted.find((range) => target.contains(range.startContainer)
+      && [...range.getClientRects()].some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom));
+    if (!hit) return;
+    // 稍等一下，让双击仍然走选词工具栏
     clickTimer = setTimeout(() => {
-      const w = wordAt(x, y);
-      if (w && w.text.length > 1 && lang.isTarget(w.text)) offer(w.text, w.range, true);
-    }, 180);
+      const text = hit.toString().replace(/\s+/g, ' ').trim();
+      if (active() && words[lang.normalize(text)]) open(text, hit);
+    }, 220);
   }, true);
 
-  // 悬停在高亮词上
-  document.addEventListener('mousemove', (e) => {
-    if (!active() || e.buttons || inCard(e) || mode === 'pinned') return;
-    clearTimeout(hoverTimer);
-    const { clientX: x, clientY: y } = e;
-    hoverTimer = setTimeout(() => {
-      const hit = hoverRanges.find(({ range }) => [...range.getClientRects()]
-        .some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom));
-      if (hit) {
-        clearTimeout(leaveTimer);
-        if (currentKey !== hit.key) open(hit.range.toString(), hit.range, 'hover');
-      } else if (mode === 'hover') {
-        clearTimeout(leaveTimer);
-        leaveTimer = setTimeout(close, 300);
-      }
-    }, 120);
-  }, true);
+  document.addEventListener('selectionchange', () => {
+    if (!toolbarRange) return;
+    const selection = getSelection();
+    if (!selection?.rangeCount || selection.isCollapsed) return close();
+    const live = selection.getRangeAt(0);
+    if (live.compareBoundaryPoints(Range.START_TO_START, toolbarRange) !== 0 ||
+        live.compareBoundaryPoints(Range.END_TO_END, toolbarRange) !== 0) close();
+  });
 
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); }, true);
 
@@ -636,27 +632,38 @@
   // ---------- 高亮（不改动网页结构） ----------
   const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+  function getHighlightPattern() {
+    const learning = Object.keys(words).filter((k) => words[k].status === 'learning').sort((a, b) => b.length - a.length);
+    const key = learning.join('\u0000');
+    if (key === highlightPatternKey) return highlightPattern;
+    highlightPatternKey = key;
+    highlightPattern = learning.length ? new RegExp(
+      `(?<![\\p{L}\\p{N}])(?:${learning.map((k) => escapeRe(k).replace(/'/g, "['’]").replace(/ /g, '\\s+')).join('|')})(?![\\p{L}\\p{N}])`, 'giu',
+    ) : null;
+    return highlightPattern;
+  }
+
   function scan() {
     if (!globalThis.CSS?.highlights) return;
-    CSS.highlights.delete('wordlight');
-    hoverRanges = [];
+    CSS.highlights.delete('worldlight');
+    const ranges = [];
+    highlighted = ranges;
     if (!active() || !document.body) return;
-    const learning = Object.keys(words).filter((k) => words[k].status === 'learning').sort((a, b) => b.length - a.length);
-    if (!learning.length) return;
-    const pattern = new RegExp(
-      `(?<![\\p{L}\\p{N}])(?:${learning.map((k) => escapeRe(k).replace(/'/g, "['’]").replace(/ /g, '\\s+')).join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+    const pattern = getHighlightPattern();
+    if (!pattern) return;
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let node;
-    while ((node = walker.nextNode()) && hoverRanges.length < 3000) {
+    while (ranges.length < 3000 && (node = walker.nextNode())) {
       if (!node.parentElement || node.parentElement.closest(NO_SCAN)) continue;
       for (const m of node.data.matchAll(pattern)) {
         const range = new Range();
         range.setStart(node, m.index);
         range.setEnd(node, m.index + m[0].length);
-        hoverRanges.push({ range, key: lang.normalize(m[0]) });
+        ranges.push(range);
+        if (ranges.length === 3000) break;
       }
     }
-    if (hoverRanges.length) CSS.highlights.set('wordlight', new Highlight(...hoverRanges.map((h) => h.range)));
+    if (ranges.length) CSS.highlights.set('worldlight', new Highlight(...ranges));
   }
 
   function scheduleScan() {
@@ -673,7 +680,11 @@
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    if (changes.words) words = changes.words.newValue || {};
+    if (changes.words) {
+      words = changes.words.newValue || {};
+      highlightPatternKey = '';
+      highlightPattern = null;
+    }
     if (changes.settings) settings = { ...DEFAULTS, ...changes.settings.newValue, obsidianOn: changes.settings.newValue?.obsidian === 'on' };
     if (changes.settings) apply(); else if (changes.words) scheduleScan();
   });
