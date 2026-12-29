@@ -125,7 +125,13 @@
 
 ### 让 AI 助手查你的生词本（MCP）
 
-装好后，可以直接问 Hermes、Claude 等助手：「今天新增了哪些生词？」「我最容易忘的词有哪些，给我出题」「把这个词加进生词本」。助手能**查询、统计、新增**，不能删除或修改。目前支持 macOS + Chrome，**[按 4 步安装](mcp/README.md)**。
+装好后，可以直接问 Hermes、Claude 等助手：「今天新增了哪些生词？」「我最容易忘的词有哪些，给我出题」「把这个词加进生词本」。助手能**查询、统计、新增**，不能删除或修改。目前支持 macOS + Chrome。能执行终端命令的助手，发一句话就能让它装：
+
+```text
+阅读 https://raw.githubusercontent.com/coolboy0706/worldlight/main/mcp/AGENT_INSTALL.md ，按步骤帮我安装 Worldlight 本地 MCP。
+```
+
+手动安装和用法见 [MCP 说明](mcp/README.md)。
 
 <details>
 <summary><b>同步到 Obsidian 的步骤</b></summary>

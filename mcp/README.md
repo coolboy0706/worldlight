@@ -31,7 +31,17 @@ AI 助手 ──启动──▶ server.py ──本机 socket──▶ host.py �
 - 系统有 `/usr/bin/python3`（没有的话在终端运行 `xcode-select --install`）。
 - 装好了 [uv](https://docs.astral.sh/uv/getting-started/installation/)。
 
-## 安装（4 步）
+## 一句话安装
+
+如果你的 AI 助手能在本机执行终端命令（如 Hermes、Claude Code），把下面这句话发给它：
+
+```text
+阅读 https://raw.githubusercontent.com/coolboy0706/worldlight/main/mcp/AGENT_INSTALL.md ，按步骤帮我安装 Worldlight 本地 MCP。
+```
+
+安装中途它会请你核对扩展 ID、打开扩展里的开关。想自己动手，看下面 4 步。
+
+## 手动安装（4 步）
 
 ### 1. 注册桥接程序
 
@@ -121,7 +131,7 @@ claude mcp list
 
 </details>
 
-其他支持 stdio 的 MCP 客户端：命令填第一个路径，参数填第二个路径。无需任何 API Key。
+**其他 MCP 客户端**：连接类型选 **stdio**（本机程序，不是网址），「命令」填第一个路径，「参数」填第二个路径。不需要任何 API Key。
 
 ## 验证
 
